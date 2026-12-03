@@ -13,7 +13,6 @@
     --lcd-mid: #9bbc7c;
     --lcd-dark: #435c38;
     --lcd-ink: #182616;
-    --accent: #b83232;
   }
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
   body {
@@ -73,6 +72,7 @@
     width: 100%;
     height: 100%;
     image-rendering: pixelated;
+    image-rendering: crisp-edges;
   }
   .brand {
     margin: 10px 4px 14px;
@@ -134,27 +134,32 @@
   .meta-row {
     display: flex;
     justify-content: center;
-    gap: 18px;
+    flex-wrap: wrap;
+    gap: 12px;
     margin-top: 14px;
   }
   .meta-btn {
     background: #6f6c64;
     color: #f3f2ee;
-    padding: 5px 14px;
+    padding: 5px 12px;
     border-radius: 12px;
     font-size: 11px;
     letter-spacing: 1px;
-    transform: rotate(-12deg);
+    transform: rotate(-10deg);
     box-shadow: 0 3px 0 #47453f;
   }
-  .meta-btn:active { transform: rotate(-12deg) translateY(2px); box-shadow: 0 1px 0 #47453f; }
+  .meta-btn.active-run {
+    background: #b83232;
+    box-shadow: 0 3px 0 #6e1919;
+  }
+  .meta-btn:active { transform: rotate(-10deg) translateY(2px); box-shadow: 0 1px 0 #47453f; }
   .help-bar {
     margin-top: 12px;
     font-size: 12px;
     color: #aab1c6;
     text-align: center;
     max-width: 540px;
-    line-height: 1.45;
+    line-height: 1.5;
   }
   kbd {
     background: #2b3040;
@@ -175,7 +180,8 @@
       <div>DOT MATRIX WITH STEREO SOUND</div>
     </div>
     <div class="screen-wrap">
-      <canvas id="game" width="480" height="360"></canvas>
+      <!-- Low-res internal pixel canvas (240x180) scaled cleanly for authentic crisp pixel art -->
+      <canvas id="game" width="240" height="180"></canvas>
     </div>
   </div>
   <div class="brand">
@@ -184,13 +190,13 @@
   <div class="controls">
     <div class="dpad">
       <div class="blank"></div>
-      <button data-key="ArrowUp">▲</button>
+      <button data-dir="up">▲</button>
       <div class="blank"></div>
-      <button data-key="ArrowLeft">◀</button>
+      <button data-dir="left">◀</button>
       <div class="center"></div>
-      <button data-key="ArrowRight">▶</button>
+      <button data-dir="right">▶</button>
       <div class="blank"></div>
-      <button data-key="ArrowDown">▼</button>
+      <button data-dir="down">▼</button>
       <div class="blank"></div>
     </div>
     <div class="ab-group">
@@ -200,27 +206,31 @@
   </div>
   <div class="meta-row">
     <button class="meta-btn" data-key="Enter">START / MENU</button>
+    <button class="meta-btn" id="runToggle">RUN: OFF</button>
     <button class="meta-btn" id="soundToggle">SOUND: ON</button>
   </div>
 </div>
 
 <div class="help-bar">
-  Move: <kbd>WASD</kbd> / <kbd>Arrows</kbd> &nbsp;|&nbsp; Confirm / Talk: <kbd>Z</kbd> or <kbd>Space</kbd> &nbsp;|&nbsp; Back: <kbd>X</kbd> / <kbd>Esc</kbd> &nbsp;|&nbsp; Menu &amp; Save: <kbd>Enter</kbd>
+  Walk: <kbd>WASD</kbd>/<kbd>Arrows</kbd> &nbsp;|&nbsp; Sprint: Hold <kbd>Shift</kbd> &nbsp;|&nbsp; Talk/Confirm: <kbd>Z</kbd>/<kbd>Space</kbd> &nbsp;|&nbsp; Back: <kbd>X</kbd> &nbsp;|&nbsp; Menu/Save: <kbd>Enter</kbd>
 </div>
 
 <script>
 (() => {
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
-  const W = 480, H = 360, TILE = 32;
-  const SAVE_KEY = "oakhaven_quest_save_v1";
+  ctx.imageSmoothingEnabled = false;
+
+  // Authentic GBA/GBC pixel resolution (240x180, 16x16 tiles)
+  const W = 240, H = 180, TILE = 16;
+  const SAVE_KEY = "oakhaven_quest_save_v2";
 
   // =========================================================================
-  // === CUSTOMIZE HERE: AUDIO SYNTHESIZER ===
+  // === AUDIO SYNTHESIZER ===
   // =========================================================================
   let soundOn = true;
   let audioCtx = null;
-  function beep(freq = 440, dur = 0.08, type = "square", vol = 0.05) {
+  function beep(freq = 440, dur = 0.07, type = "square", vol = 0.04) {
     if (!soundOn) return;
     try {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -254,19 +264,19 @@
   };
 
   const MOVES = {
-    Tackle:      { name: "Tackle",      type: "Normal",   power: 36, acc: 100 },
-    Scratch:     { name: "Scratch",     type: "Normal",   power: 38, acc: 100 },
-    Ember:       { name: "Ember",       type: "Fire",     power: 46, acc: 100 },
-    FlameWheel:  { name: "Flame Wheel", type: "Fire",     power: 62, acc: 95 },
-    WaterGun:    { name: "Water Gun",   type: "Water",    power: 46, acc: 100 },
-    BubbleBeam:  { name: "BubbleBeam",  type: "Water",    power: 62, acc: 95 },
-    VineWhip:    { name: "Vine Whip",   type: "Grass",    power: 46, acc: 100 },
-    RazorLeaf:   { name: "Razor Leaf",  type: "Grass",    power: 62, acc: 95 },
-    QuickAttack: { name: "Quick Atk",   type: "Normal",   power: 42, acc: 100 },
-    Spark:       { name: "Spark",       type: "Electric", power: 48, acc: 100 },
-    BugBite:     { name: "Bug Bite",    type: "Bug",      power: 45, acc: 100 },
-    RockThrow:   { name: "Rock Throw",  type: "Rock",     power: 50, acc: 95 },
-    StoneEdge:   { name: "Stone Crush", type: "Rock",     power: 66, acc: 90 }
+    Tackle:      { name: "Tackle",      type: "Normal",   power: 38 },
+    Scratch:     { name: "Scratch",     type: "Normal",   power: 40 },
+    Ember:       { name: "Ember",       type: "Fire",     power: 48 },
+    FlameWheel:  { name: "Flame Wheel", type: "Fire",     power: 64 },
+    WaterGun:    { name: "Water Gun",   type: "Water",    power: 48 },
+    BubbleBeam:  { name: "BubbleBeam",  type: "Water",    power: 64 },
+    VineWhip:    { name: "Vine Whip",   type: "Grass",    power: 48 },
+    RazorLeaf:   { name: "Razor Leaf",  type: "Grass",    power: 64 },
+    QuickAttack: { name: "Quick Atk",   type: "Normal",   power: 42 },
+    Spark:       { name: "Spark",       type: "Electric", power: 48 },
+    BugBite:     { name: "Bug Bite",    type: "Bug",      power: 45 },
+    RockThrow:   { name: "Rock Throw",  type: "Rock",     power: 50 },
+    StoneEdge:   { name: "Stone Crush", type: "Rock",     power: 66 }
   };
 
   // =========================================================================
@@ -303,11 +313,7 @@
   }
 
   // =========================================================================
-  // === CUSTOMIZE HERE: WORLD MAP (4 CONNECTED ZONES, 30x44 TILES) ===
-  // Tile Legend:
-  // 0 = Path / Floor, 1 = Tree / Wall, 2 = Tall Grass (Wild Encounters),
-  // 3 = Water, 4 = Healing Fountain, 5 = Lab / Gym Building Wall,
-  // 6 = Route Sign, 7 = Gate Barrier (Removed as quests progress)
+  // === CUSTOMIZE HERE: WORLD MAP (30x44 TILES) ===
   // =========================================================================
   const MAP_W = 30, MAP_H = 44;
   const MAP = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(0));
@@ -320,49 +326,41 @@
     }
   }
 
-  // Outer borders & zone dividers
   fillRect(0, 0, MAP_W, 1, 1);
   fillRect(0, MAP_H - 1, MAP_W, 1, 1);
   fillRect(0, 0, 1, MAP_H, 1);
   fillRect(MAP_W - 1, 0, 1, MAP_H, 1);
 
-  // --- ZONE 4 (Top, y: 1..11): STONECREST OUTPOST & GYM ---
-  fillRect(1, 11, 12, 1, 1); fillRect(17, 11, 12, 1, 1); // Entrance chokepoint x=13..16
-  // Stonecrest Gym Building
+  // Zone 4: Stonecrest Outpost & Gym
+  fillRect(1, 11, 12, 1, 1); fillRect(17, 11, 12, 1, 1);
   fillRect(10, 2, 10, 4, 5);
-  MAP[5][14] = 0; MAP[5][15] = 0; // Gym doorway
-  MAP[7][11] = 4; // Stonecrest Healing Fountain
-  MAP[7][18] = 6; // Gym Sign
+  MAP[5][14] = 0; MAP[5][15] = 0;
+  MAP[7][11] = 4;
+  MAP[7][18] = 6;
 
-  // --- ZONE 3 (Upper-Mid, y: 12..21): WHISPERING WOODS (ROUTE 2) ---
-  fillRect(1, 21, 12, 1, 1); fillRect(17, 21, 12, 1, 1); // Gate from Route 1 at y=21, x=13..16
-  fillRect(3, 13, 8, 6, 2);   // West Woods Grass
-  fillRect(19, 13, 8, 6, 2);  // East Woods Grass
-  fillRect(12, 15, 2, 3, 1);  // Forest boulders/trees
-  MAP[20][12] = 6;            // Woods Sign
+  // Zone 3: Whispering Woods (Route 2)
+  fillRect(1, 21, 12, 1, 1); fillRect(17, 21, 12, 1, 1);
+  fillRect(3, 13, 8, 6, 2);
+  fillRect(19, 13, 8, 6, 2);
+  fillRect(12, 15, 2, 3, 1);
+  MAP[20][12] = 6;
 
-  // --- ZONE 2 (Lower-Mid, y: 22..32): ROUTE 1 (SUNLIT PATH) ---
-  fillRect(1, 32, 12, 1, 1); fillRect(17, 32, 12, 1, 1); // Gate from Oakhaven at y=32, x=13..16
-  fillRect(4, 24, 8, 6, 2);   // West Tall Grass
-  fillRect(18, 24, 8, 6, 2);  // East Tall Grass
-  fillRect(23, 22, 4, 2, 3);  // Route 1 Pond
-  MAP[31][12] = 6;            // Route 1 Sign
+  // Zone 2: Route 1
+  fillRect(1, 32, 12, 1, 1); fillRect(17, 32, 12, 1, 1);
+  fillRect(4, 24, 8, 6, 2);
+  fillRect(18, 24, 8, 6, 2);
+  fillRect(23, 22, 4, 2, 3);
+  MAP[31][12] = 6;
 
-  // --- ZONE 1 (Bottom, y: 33..42): OAKHAVEN TOWN ---
-  // Prof. Rowan's Research Lab
+  // Zone 1: Oakhaven Town
   fillRect(5, 34, 8, 4, 5);
-  MAP[37][8] = 0;             // Lab Door
-  // Player's House
+  MAP[37][8] = 0;
   fillRect(18, 34, 7, 4, 5);
   MAP[37][21] = 0;
-  // Town Healing Fountain & Pond
   MAP[39][14] = 4;
   fillRect(3, 40, 5, 2, 3);
-  MAP[33][12] = 6;            // Town Sign
+  MAP[33][12] = 6;
 
-  // =========================================================================
-  // === CUSTOMIZE HERE: WILD ENCOUNTER TABLES ===
-  // =========================================================================
   const ENCOUNTER_TABLES = {
     route1: [
       { species: "Pipmouse", minLv: 2, maxLv: 4, weight: 55 },
@@ -376,74 +374,95 @@
     ]
   };
 
-  // =========================================================================
-  // === CUSTOMIZE HERE: TRAINERS, GYM LEADER & NPCs ===
-  // =========================================================================
   const TRAINERS = {
     leo: {
       id: "leo",
       name: "Bug Catcher Leo",
-      title: "TRAINER",
       x: 15, y: 16,
       color: "#65a30d",
       hat: "#eab308",
       intro: "My bugs from Whispering Woods are super tough! Let's battle!",
       defeat: "Whoa! Your partner is way stronger than I thought!",
-      after: "Stonecrest Outpost is just north of these woods. Gym Leader Terra awaits!",
+      after: "Stonecrest Outpost is north of these woods. Gym Leader Terra awaits!",
       rewardOrbs: 2,
-      party: [
-        { species: "Leafbug", level: 5 },
-        { species: "Pipmouse", level: 5 }
-      ]
+      party: [{ species: "Leafbug", level: 5 }, { species: "Pipmouse", level: 5 }]
     },
     terra: {
       id: "terra",
       name: "Leader Terra",
-      title: "GYM LEADER",
       x: 14, y: 3,
       color: "#9a3412",
       hat: "#f59e0b",
-      intro: "Welcome to Stonecrest Gym! My Rock-type monsters are unbreakable. Show me your resolve!",
+      intro: "Welcome to Stonecrest Gym! My Rock-type monsters are unbreakable!",
       defeat: "Incredible! You shattered my defenses. Take the BOULDER CREST BADGE!",
-      after: "Report your victory to Prof. Rowan in Oakhaven Town. Legends say a rare shrine sleeps beyond the mountains!",
+      after: "Report your victory to Prof. Rowan in Oakhaven Town!",
       isGymLeader: true,
-      party: [
-        { species: "Cragmite", level: 7 },
-        { species: "Titanodon", level: 9 }
-      ]
+      party: [{ species: "Cragmite", level: 7 }, { species: "Titanodon", level: 9 }]
     }
   };
 
   // =========================================================================
-  // === GAME STATE & SAVE / LOAD SYSTEM ===
+  // === GAME STATE, SMOOTH MOVEMENT & SAVE SYSTEM ===
   // =========================================================================
-  let state = "TITLE"; // TITLE, STARTER_SELECT, WORLD, DIALOGUE, BATTLE, MENU, QUESTS
+  let state = "TITLE";
   let titleCursor = 0;
   let starterCursor = 0;
+  let starterLockFrames = 0;
   let menuCursor = 0;
   let autoSaveBannerTimer = 0;
   let saveFlashText = "";
+
+  // Smooth pixel movement state
+  const mover = {
+    moving: false,
+    fromX: 14, fromY: 39,
+    toX: 14, toY: 39,
+    px: 14 * TILE, py: 39 * TILE,
+    progress: 0,
+    stepFrame: 0,
+    dust: []
+  };
+
+  let shiftHeld = false;
+  let runToggled = false;
+  function isRunning() { return shiftHeld || runToggled; }
+
+  const runBtn = document.getElementById("runToggle");
+  runBtn.onclick = () => {
+    runToggled = !runToggled;
+    runBtn.textContent = `RUN: ${runToggled ? "ON" : "OFF"}`;
+    runBtn.classList.toggle("active-run", runToggled);
+    beep(runToggled ? 700 : 450, 0.06);
+  };
 
   const player = {
     x: 14, y: 39,
     dir: "up",
     party: [],
     bag: { orbs: 5, potions: 2 },
-    questStep: 1, // 1: Talk to Rowan, 2: Catch 1 wild mon, 3: Report to Rowan, 4: Beat Gym Leader Terra, 5: Report Badge to Rowan
+    questStep: 1,
     captures: 0,
     wins: 0,
     defeatedTrainers: {},
     badges: []
   };
 
+  function syncPlayerPixelPos(gx, gy) {
+    player.x = gx;
+    player.y = gy;
+    mover.moving = false;
+    mover.fromX = gx; mover.fromY = gy;
+    mover.toX = gx; mover.toY = gy;
+    mover.px = gx * TILE;
+    mover.py = gy * TILE;
+    mover.progress = 0;
+  }
+
   function getSaveSummary() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw);
-    } catch (e) {
-      return null;
-    }
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
   }
 
   function saveGame(isAuto = false) {
@@ -453,26 +472,24 @@
         player: JSON.parse(JSON.stringify(player))
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-      saveFlashText = isAuto ? "AUTO-SAVED" : "GAME SAVED!";
-      autoSaveBannerTimer = 110;
+      saveFlashText = isAuto ? "AUTO-SAVED" : "SAVED!";
+      autoSaveBannerTimer = 95;
       if (!isAuto) beep(880, 0.12);
       return true;
-    } catch (e) {
-      return false;
-    }
+    } catch (e) { return false; }
   }
 
   function loadGame() {
     const data = getSaveSummary();
     if (!data || !data.player) return false;
     Object.assign(player, data.player);
+    syncPlayerPixelPos(player.x, player.y);
     updateDynamicGates();
     return true;
   }
 
   function startNewGame() {
-    player.x = 14;
-    player.y = 39;
+    syncPlayerPixelPos(14, 39);
     player.dir = "up";
     player.party = [];
     player.bag = { orbs: 5, potions: 2 };
@@ -484,36 +501,32 @@
     updateDynamicGates();
     state = "WORLD";
     openDialogue([
-      "Welcome to Oakhaven Town! Your monster adventure begins today.",
-      "Prof. Rowan is waiting just outside his Research Lab to the west (left)!"
+      "Welcome to Oakhaven Town! Walk left to Prof. Rowan outside the red Lab.",
+      "Press [Z] or [A] next to him to pick your starter monster!"
     ]);
   }
 
-  // Dynamic map gates based on Quest Step
   function updateDynamicGates() {
-    // Gate 1 (y=32, x=13..16): Closed until player picks a starter (questStep >= 2)
     const gate1Val = player.questStep >= 2 ? 0 : 7;
     for (let x = 13; x <= 16; x++) MAP[32][x] = gate1Val;
-
-    // Gate 2 (y=21, x=13..16): Closed until player reports first capture to Rowan (questStep >= 4)
     const gate2Val = player.questStep >= 4 ? 0 : 7;
     for (let x = 13; x <= 16; x++) MAP[21][x] = gate2Val;
   }
 
   function getZoneName(y) {
-    if (y <= 11) return "STONECREST GYM & TOWN";
+    if (y <= 11) return "STONECREST GYM";
     if (y <= 21) return "WHISPERING WOODS";
-    if (y <= 32) return "ROUTE 1: SUNLIT PATH";
+    if (y <= 32) return "ROUTE 1";
     return "OAKHAVEN TOWN";
   }
 
   const QUEST_OBJECTIVES = {
-    1: "Speak with Prof. Rowan outside the Oakhaven Lab to choose your starter.",
-    2: "Head north to Route 1 and catch at least 1 wild monster in the tall grass!",
-    3: "Return to Prof. Rowan in Oakhaven Town to show him your captured monster.",
-    4: "Travel north through Whispering Woods to Stonecrest Gym and defeat Leader Terra!",
+    1: "Talk to Prof. Rowan outside Oakhaven Lab (west/left) to pick your starter.",
+    2: "Walk north into Route 1 tall grass and catch 1 wild monster with a Capture Orb!",
+    3: "Return to Prof. Rowan in Oakhaven Town to show him your caught monster.",
+    4: "Go north through Whispering Woods to Stonecrest Gym and beat Leader Terra!",
     5: "Return to Prof. Rowan in Oakhaven Town with your Boulder Crest Badge!",
-    6: "CHAMPION TRACK: You earned the Boulder Crest Badge! Train your team for future Legendary quests."
+    6: "QUEST COMPLETE! You earned the Boulder Crest Badge. Train for Legendary quests!"
   };
 
   // =========================================================================
@@ -543,62 +556,64 @@
   }
 
   // =========================================================================
-  // === NPC INTERACTIONS ===
+  // === NPC & OBJECT INTERACTIONS ===
   // =========================================================================
   const ROWAN = { x: 8, y: 38 };
 
   function interactWithWorld() {
+    if (mover.moving) return;
     const dx = player.dir === "left" ? -1 : player.dir === "right" ? 1 : 0;
     const dy = player.dir === "up" ? -1 : player.dir === "down" ? 1 : 0;
     const tx = player.x + dx;
     const ty = player.y + dy;
 
-    // 1. Prof. Rowan
-    if (tx === ROWAN.x && ty === ROWAN.y) {
+    // Allow talking to Rowan if facing him OR standing adjacent to him
+    const distRowan = Math.abs(player.x - ROWAN.x) + Math.abs(player.y - ROWAN.y);
+    if ((tx === ROWAN.x && ty === ROWAN.y) || distRowan === 1) {
       talkToRowan();
       return;
     }
 
-    // 2. Trainers & Gym Leader
-    for (const key of Object.keys(TRAINERS)) {
-      const tr = TRAINERS[key];
-      if (tx === tr.x && ty === tr.y) {
+    // Trainers
+    for (const tr of Object.values(TRAINERS)) {
+      const distTr = Math.abs(player.x - tr.x) + Math.abs(player.y - tr.y);
+      if ((tx === tr.x && ty === tr.y) || distTr === 1) {
         talkToTrainer(tr);
         return;
       }
     }
 
-    // 3. Tile objects (Healing Fountains, Signs, Gates)
     const tile = MAP[ty]?.[tx];
     if (tile === 4) {
-      healParty();
-      openDialogue("The crystal Healing Fountain restored your party to full HP!");
-      saveGame(true);
-      return;
-    }
-    if (tile === 7) {
-      if (ty === 32) {
-        openDialogue("A ranger blocks Route 1: 'You shouldn't enter tall grass without a partner! Talk to Prof. Rowan first.'");
+      if (player.party.length === 0) {
+        openDialogue("Get a starter monster from Prof. Rowan first!");
       } else {
-        openDialogue("A ranger guards Whispering Woods: 'Catch a wild monster on Route 1 and report to Prof. Rowan before entering!'");
+        healParty();
+        saveGame(true);
+        openDialogue("The Healing Fountain restored your party to full HP!");
       }
       return;
     }
+    if (tile === 7) {
+      if (ty === 32) openDialogue("RANGER: Talk to Prof. Rowan in Oakhaven Town to get a starter first!");
+      else openDialogue("RANGER: Catch 1 wild monster on Route 1 and report to Prof. Rowan first!");
+      return;
+    }
     if (tile === 6) {
-      if (ty === 33) openDialogue("OAKHAVEN TOWN — 'A quiet town where new journeys take root.'");
-      else if (ty === 31) openDialogue("ROUTE 1: SUNLIT PATH — Watch out for wild Pipmouse & Zappup in tall grass!");
-      else if (ty === 20) openDialogue("WHISPERING WOODS — North leads to Stonecrest Outpost & Gym.");
-      else if (ty === 7) openDialogue("STONECREST GYM — Leader Terra (Rock-Type Specialist).");
+      if (ty === 33) openDialogue("OAKHAVEN TOWN — Prof. Rowan's Lab is on the west side.");
+      else if (ty === 31) openDialogue("ROUTE 1 — Walk in tall grass to find wild monsters!");
+      else if (ty === 20) openDialogue("WHISPERING WOODS — North leads to Stonecrest Gym.");
+      else if (ty === 7) openDialogue("STONECREST GYM — Leader Terra (Rock Type).");
     }
   }
 
   function talkToRowan() {
-    if (player.questStep === 1) {
+    if (player.questStep === 1 || player.party.length === 0) {
       openDialogue([
-        "PROF. ROWAN: Ah, there you are! Ready to begin your Monster Research Quest?",
-        "Choose one of my three rare starters to be your lifelong partner!"
+        "PROF. ROWAN: Ready to start your adventure? Pick one of my three starters!"
       ], () => {
         starterCursor = 0;
+        starterLockFrames = 18; // Prevents accidental double-press auto-selection
         state = "STARTER_SELECT";
       });
     } else if (player.questStep === 2) {
@@ -608,7 +623,7 @@
       } else {
         openDialogue([
           "PROF. ROWAN: Head north into Route 1's tall grass and weaken a wild monster.",
-          "Then open your BAG in battle and throw a Capture Orb to catch it!"
+          "Then open BAG in battle and throw a Capture Orb to catch it!"
         ]);
       }
     } else if (player.questStep === 3) {
@@ -619,19 +634,15 @@
       healParty();
       saveGame(true);
       openDialogue([
-        "PROF. ROWAN: Splendid! You already caught a wild monster! Your team has been healed.",
-        "Take 5 more Capture Orbs and 2 Potions. The gate to Whispering Woods is now open!",
-        "NEW QUEST: Travel north to Stonecrest Gym and challenge Gym Leader Terra!"
+        "PROF. ROWAN: Great catch! I healed your team and gave you 5 Orbs + 2 Potions.",
+        "The north gate to Whispering Woods is open! Defeat Leader Terra at Stonecrest Gym!"
       ]);
     } else if (player.questStep === 4) {
       if (player.badges.includes("Boulder Crest")) {
         player.questStep = 5;
         talkToRowan();
       } else {
-        openDialogue([
-          "PROF. ROWAN: Leader Terra in Stonecrest Gym uses tough Rock-type monsters.",
-          "Water and Grass moves work wonders against Rock! Good luck!"
-        ]);
+        openDialogue("PROF. ROWAN: Leader Terra in Stonecrest Gym uses Rock types. Water & Grass beat Rock!");
       }
     } else if (player.questStep === 5) {
       player.questStep = 6;
@@ -639,17 +650,13 @@
       healParty();
       saveGame(true);
       openDialogue([
-        "PROF. ROWAN: Incredible! That's the genuine BOULDER CREST BADGE from Leader Terra!",
-        "I've healed your party and added 3 Potions to your bag.",
-        "Rumor has it a Legendary Guardian will soon awaken near the northern peaks. Keep training!"
+        "PROF. ROWAN: Amazing! You won the BOULDER CREST BADGE!",
+        "Your party is healed and I added 3 Potions to your bag. Keep training!"
       ]);
     } else {
       healParty();
       saveGame(true);
-      openDialogue([
-        "PROF. ROWAN: Your monsters look strong and happy! I've healed them for you.",
-        "Check your QUESTS menu anytime to view your Boulder Crest Badge!"
-      ]);
+      openDialogue("PROF. ROWAN: I healed your team! Check QUESTS in the Start Menu anytime.");
     }
   }
 
@@ -658,9 +665,7 @@
       openDialogue(`${tr.name.toUpperCase()}: ${tr.after}`);
       return;
     }
-    openDialogue(`${tr.name.toUpperCase()}: ${tr.intro}`, () => {
-      startTrainerBattle(tr);
-    });
+    openDialogue(`${tr.name.toUpperCase()}: ${tr.intro}`, () => startTrainerBattle(tr));
   }
 
   function healParty() {
@@ -669,7 +674,7 @@
   }
 
   // =========================================================================
-  // === BATTLE ENGINE (WILD & MULTI-MONSTER TRAINER / GYM BATTLES) ===
+  // === BATTLE ENGINE ===
   // =========================================================================
   let battle = null;
 
@@ -691,9 +696,9 @@
       enemyParty: [enemyMon],
       enemyIdx: 0,
       playerIdx: activeIdx >= 0 ? activeIdx : 0,
-      phase: "MAIN", // MAIN, FIGHT, BAG, SWITCH, BUSY
+      phase: "MAIN",
       cursor: 0,
-      msg: `A wild ${enemyMon.species} (Lv.${enemyMon.level}) appeared!`,
+      msg: `Wild ${enemyMon.species} (Lv.${enemyMon.level}) appeared!`,
       animFlash: 0
     };
     state = "BATTLE";
@@ -711,7 +716,7 @@
       playerIdx: activeIdx >= 0 ? activeIdx : 0,
       phase: "MAIN",
       cursor: 0,
-      msg: `${tr.name} sent out ${enemyParty[0].species} (Lv.${enemyParty[0].level})!`,
+      msg: `${tr.name} sent out ${enemyParty[0].species}!`,
       animFlash: 0
     };
     state = "BATTLE";
@@ -725,8 +730,7 @@
     const mult = (TYPE_CHART[move.type] && TYPE_CHART[move.type][defender.type]) || 1;
     const stab = attacker.type === move.type ? 1.25 : 1;
     const base = (((2 * attacker.level) / 5 + 2) * move.power * (attacker.atk / defender.def)) / 14 + 3;
-    const rand = 0.9 + Math.random() * 0.2;
-    return { dmg: Math.max(2, Math.floor(base * stab * mult * rand)), mult };
+    return { dmg: Math.max(2, Math.floor(base * stab * mult * (0.9 + Math.random() * 0.2))), mult };
   }
 
   function executePlayerMove(moveName) {
@@ -736,8 +740,9 @@
     battle.phase = "BUSY";
 
     const playerFirst = pMon.spd >= eMon.spd;
-    const first = playerFirst ? { who: "player", atk: pMon, def: eMon, move } : { who: "enemy", atk: eMon, def: pMon, move: MOVES[eMon.moves[Math.floor(Math.random() * eMon.moves.length)]] };
-    const second = playerFirst ? { who: "enemy", atk: eMon, def: pMon, move: MOVES[eMon.moves[Math.floor(Math.random() * eMon.moves.length)]] } : { who: "player", atk: pMon, def: eMon, move };
+    const eMove = MOVES[eMon.moves[Math.floor(Math.random() * eMon.moves.length)]];
+    const first = playerFirst ? { who: "player", atk: pMon, def: eMon, move } : { who: "enemy", atk: eMon, def: pMon, move: eMove };
+    const second = playerFirst ? { who: "enemy", atk: eMon, def: pMon, move: eMove } : { who: "player", atk: pMon, def: eMon, move };
 
     performTurnStep(first, () => {
       if (checkFaintAndResolve()) return;
@@ -756,9 +761,9 @@
     def.hp = Math.max(0, def.hp - dmg);
     battle.animFlash = 10;
     beep(who === "player" ? 480 : 220, 0.1);
-    let effText = mult > 1 ? " Super effective!" : mult < 1 ? " Not very effective..." : "";
-    battle.msg = `${who === "enemy" ? "Foe " : ""}${atk.species} used ${move.name}! (-${dmg} HP)${effText}`;
-    setTimeout(next, 950);
+    const eff = mult > 1 ? " Super effective!" : mult < 1 ? " Not very effective..." : "";
+    battle.msg = `${who === "enemy" ? "Foe " : ""}${atk.species} used ${move.name}! (-${dmg})${eff}`;
+    setTimeout(next, 900);
   }
 
   function enemyFreeTurn() {
@@ -792,22 +797,18 @@
         pMon.def += 2;
         pMon.spd += 2;
         pMon.moves = s.moves.slice(0, pMon.level >= 7 ? 3 : 2);
-        lvUpMsg = ` ${pMon.species} grew to Lv.${pMon.level}!`;
+        lvUpMsg = ` Lv.${pMon.level}!`;
       }
       battle.msg = `Foe ${eMon.species} fainted! +${expGain} EXP.${lvUpMsg}`;
-      beep(740, 0.16);
+      beep(740, 0.15);
 
       setTimeout(() => {
         if (battle.enemyIdx + 1 < battle.enemyParty.length) {
           battle.enemyIdx++;
           const nextE = getActiveEnemyMon();
-          battle.msg = `${battle.trainer.name} sent out ${nextE.species} (Lv.${nextE.level})!`;
-          setTimeout(() => {
-            battle.phase = "MAIN";
-            battle.cursor = 0;
-          }, 950);
+          battle.msg = `${battle.trainer.name} sent out ${nextE.species}!`;
+          setTimeout(() => { battle.phase = "MAIN"; battle.cursor = 0; }, 900);
         } else {
-          // Battle Won!
           player.wins++;
           const defeatedTr = battle.isTrainer ? battle.trainer : null;
           if (defeatedTr) {
@@ -823,12 +824,12 @@
           saveGame(true);
           if (defeatedTr) {
             const extra = defeatedTr.isGymLeader
-              ? "You received the BOULDER CREST BADGE! Report back to Prof. Rowan in Oakhaven Town!"
+              ? "You won the BOULDER CREST BADGE! Report back to Prof. Rowan!"
               : `${defeatedTr.name} gave you ${defeatedTr.rewardOrbs} Capture Orbs!`;
             openDialogue([`${defeatedTr.name.toUpperCase()}: ${defeatedTr.defeat}`, extra]);
           }
         }
-      }, 1150);
+      }, 1050);
       return true;
     }
 
@@ -837,20 +838,18 @@
       if (nextAlive >= 0) {
         battle.playerIdx = nextAlive;
         battle.msg = `${pMon.species} fainted! Go, ${player.party[nextAlive].species}!`;
-        setTimeout(() => {
-          battle.phase = "MAIN";
-          battle.cursor = 0;
-        }, 1000);
+        setTimeout(() => { battle.phase = "MAIN"; battle.cursor = 0; }, 950);
       } else {
-        battle.msg = "All your monsters fainted! Hurrying back to Oakhaven...";
+        battle.msg = "All monsters fainted! Returning to Oakhaven...";
         setTimeout(() => {
           healParty();
-          player.x = 14; player.y = 39; player.dir = "up";
+          syncPlayerPixelPos(14, 39);
+          player.dir = "up";
           battle = null;
           state = "WORLD";
           saveGame(true);
-          openDialogue("You rested by the Oakhaven Healing Fountain. Your team is back to full strength!");
-        }, 1200);
+          openDialogue("Your team rested at the Oakhaven Healing Fountain.");
+        }, 1100);
       }
       return true;
     }
@@ -858,19 +857,13 @@
   }
 
   function tryThrowOrb() {
-    if (battle.isTrainer) {
-      battle.msg = "You can't catch another Trainer's monster!";
-      return;
-    }
-    if (player.bag.orbs <= 0) {
-      battle.msg = "You have no Capture Orbs left!";
-      return;
-    }
+    if (battle.isTrainer) { battle.msg = "Can't catch a Trainer's monster!"; return; }
+    if (player.bag.orbs <= 0) { battle.msg = "No Capture Orbs left!"; return; }
     player.bag.orbs--;
     battle.phase = "BUSY";
     const eMon = getActiveEnemyMon();
-    const hpFactor = (1 - eMon.hp / eMon.maxHp) * 0.55 + 0.35;
-    battle.msg = `You threw a Capture Orb at ${eMon.species}...`;
+    const hpFactor = (1 - eMon.hp / eMon.maxHp) * 0.55 + 0.38;
+    battle.msg = `Threw Capture Orb at ${eMon.species}...`;
     beep(600, 0.12);
 
     setTimeout(() => {
@@ -881,7 +874,7 @@
           player.party.push(eMon);
           battle.msg = `Gotcha! ${eMon.species} joined your party!`;
         } else {
-          battle.msg = `Gotcha! ${eMon.species} was sent to Prof. Rowan's Lab!`;
+          battle.msg = `Gotcha! ${eMon.species} sent to Lab!`;
         }
         beep(880, 0.2);
         setTimeout(() => {
@@ -890,94 +883,144 @@
           state = "WORLD";
           saveGame(true);
           if (triggerQuestNote) {
-            openDialogue("QUEST COMPLETE! Return to Prof. Rowan in Oakhaven Town to show him your catch!");
+            openDialogue("QUEST COMPLETE! Return to Prof. Rowan in Oakhaven Town!");
           }
-        }, 1150);
+        }, 1050);
       } else {
         battle.msg = `Oh no! ${eMon.species} broke free!`;
         beep(240, 0.14);
-        setTimeout(enemyFreeTurn, 900);
+        setTimeout(enemyFreeTurn, 850);
       }
-    }, 900);
+    }, 850);
   }
 
   function tryUsePotion() {
-    if (player.bag.potions <= 0) {
-      battle.msg = "You have no Potions left!";
-      return;
-    }
+    if (player.bag.potions <= 0) { battle.msg = "No Potions left!"; return; }
     const pMon = getActivePlayerMon();
-    if (pMon.hp >= pMon.maxHp) {
-      battle.msg = `${pMon.species} is already at full HP!`;
-      return;
-    }
+    if (pMon.hp >= pMon.maxHp) { battle.msg = `${pMon.species} is already at full HP!`; return; }
     player.bag.potions--;
     const heal = Math.min(pMon.maxHp - pMon.hp, 25);
     pMon.hp += heal;
     battle.phase = "BUSY";
-    battle.msg = `Used Potion! ${pMon.species} recovered ${heal} HP!`;
+    battle.msg = `Used Potion! ${pMon.species} +${heal} HP!`;
     beep(720, 0.12);
-    setTimeout(enemyFreeTurn, 900);
+    setTimeout(enemyFreeTurn, 850);
   }
 
   // =========================================================================
-  // === INPUT HANDLING ===
+  // === CONTINUOUS SMOOTH WALK & RUN CONTROLLER ===
   // =========================================================================
-  let moveCooldown = 0;
+  const heldDirs = []; // Stack of currently pressed directions
 
-  function movePlayer(dx, dy, dirName) {
-    if (state !== "WORLD" || moveCooldown > 0) return;
+  function pushDir(dir) {
+    const idx = heldDirs.indexOf(dir);
+    if (idx !== -1) heldDirs.splice(idx, 1);
+    heldDirs.push(dir);
+  }
+  function removeDir(dir) {
+    const idx = heldDirs.indexOf(dir);
+    if (idx !== -1) heldDirs.splice(idx, 1);
+  }
+
+  function tryStartStep(dirName) {
+    if (state !== "WORLD" || mover.moving) return;
     player.dir = dirName;
+    const dx = dirName === "left" ? -1 : dirName === "right" ? 1 : 0;
+    const dy = dirName === "up" ? -1 : dirName === "down" ? 1 : 0;
     const nx = player.x + dx;
     const ny = player.y + dy;
     const tile = MAP[ny]?.[nx];
 
-    // Check NPC collision
-    const hitRowan = nx === ROWAN.x && ny === ROWAN.y;
-    const hitTrainer = Object.values(TRAINERS).some(t => t.x === nx && t.y === ny);
-    if (tile === undefined || [1, 3, 4, 5, 6, 7].includes(tile) || hitRowan || hitTrainer) {
-      beep(160, 0.04);
-      moveCooldown = 6;
+    // Auto-talk if bumping into Prof. Rowan
+    if (nx === ROWAN.x && ny === ROWAN.y) {
+      heldDirs.length = 0;
+      talkToRowan();
       return;
     }
 
-    player.x = nx;
-    player.y = ny;
-    moveCooldown = 7;
+    const hitTrainer = Object.values(TRAINERS).some(t => t.x === nx && t.y === ny);
+    if (tile === undefined || [1, 3, 4, 5, 6, 7].includes(tile) || hitTrainer) {
+      return;
+    }
 
-    // Tall grass wild encounter check (18% chance per step)
-    if (tile === 2 && player.party.length > 0 && Math.random() < 0.18) {
-      const zone = ny <= 21 ? "woods" : "route1";
-      startWildBattle(zone);
+    mover.moving = true;
+    mover.fromX = player.x;
+    mover.fromY = player.y;
+    mover.toX = nx;
+    mover.toY = ny;
+    mover.progress = 0;
+    mover.stepFrame = (mover.stepFrame + 1) % 2;
+
+    if (isRunning()) {
+      mover.dust.push({ x: mover.px + 8, y: mover.py + 14, life: 12 });
+    }
+  }
+
+  function updateMovement() {
+    // Update dust particles
+    for (let i = mover.dust.length - 1; i >= 0; i--) {
+      mover.dust[i].life--;
+      mover.dust[i].y -= 0.25;
+      if (mover.dust[i].life <= 0) mover.dust.splice(i, 1);
+    }
+
+    if (state !== "WORLD") return;
+
+    if (!mover.moving && heldDirs.length > 0) {
+      tryStartStep(heldDirs[heldDirs.length - 1]);
+    }
+
+    if (mover.moving) {
+      const speed = isRunning() ? 0.14 : 0.075; // Run is ~2x walk speed
+      mover.progress += speed;
+      if (mover.progress >= 1) {
+        syncPlayerPixelPos(mover.toX, mover.toY);
+        const tile = MAP[player.y]?.[player.x];
+        if (tile === 2 && player.party.length > 0 && Math.random() < 0.18) {
+          heldDirs.length = 0;
+          startWildBattle(player.y <= 21 ? "woods" : "route1");
+          return;
+        }
+        // Immediately chain next step if direction key is still held
+        if (heldDirs.length > 0) {
+          tryStartStep(heldDirs[heldDirs.length - 1]);
+        }
+      } else {
+        mover.px = (mover.fromX + (mover.toX - mover.fromX) * mover.progress) * TILE;
+        mover.py = (mover.fromY + (mover.toY - mover.fromY) * mover.progress) * TILE;
+      }
     }
   }
 
   function handleActionKey(key) {
-    if (key === "ArrowUp" || key === "w" || key === "W") {
-      if (state === "WORLD") movePlayer(0, -1, "up");
-      else if (state === "TITLE") { titleCursor = (titleCursor + 1) % 2; beep(520, 0.04); }
-      else if (state === "MENU") { menuCursor = (menuCursor + 3) % 4; beep(520, 0.04); }
-      else if (state === "BATTLE" && battle.phase !== "BUSY") {
+    const dirMap = {
+      ArrowUp: "up", w: "up", W: "up",
+      ArrowDown: "down", s: "down", S: "down",
+      ArrowLeft: "left", a: "left", A: "left",
+      ArrowRight: "right", d: "right", D: "right"
+    };
+
+    if (dirMap[key]) {
+      const d = dirMap[key];
+      if (state === "WORLD") {
+        pushDir(d);
+      } else if (state === "TITLE" && (d === "up" || d === "down")) {
+        titleCursor = (titleCursor + 1) % 2; beep(520, 0.04);
+      } else if (state === "MENU" && (d === "up" || d === "down")) {
+        menuCursor = d === "up" ? (menuCursor + 3) % 4 : (menuCursor + 1) % 4;
+        beep(520, 0.04);
+      } else if (state === "STARTER_SELECT" && (d === "left" || d === "right")) {
+        starterCursor = d === "left" ? (starterCursor + 2) % 3 : (starterCursor + 1) % 3;
+        beep(520, 0.04);
+      } else if (state === "BATTLE" && battle.phase !== "BUSY" && (d === "up" || d === "down")) {
         const max = battle.phase === "MAIN" ? 4 : battle.phase === "FIGHT" ? getActivePlayerMon().moves.length : battle.phase === "BAG" ? 2 : player.party.length;
-        battle.cursor = (battle.cursor + max - 1) % max;
+        battle.cursor = d === "up" ? (battle.cursor + max - 1) % max : (battle.cursor + 1) % max;
         beep(520, 0.04);
       }
-    } else if (key === "ArrowDown" || key === "s" || key === "S") {
-      if (state === "WORLD") movePlayer(0, 1, "down");
-      else if (state === "TITLE") { titleCursor = (titleCursor + 1) % 2; beep(520, 0.04); }
-      else if (state === "MENU") { menuCursor = (menuCursor + 1) % 4; beep(520, 0.04); }
-      else if (state === "BATTLE" && battle.phase !== "BUSY") {
-        const max = battle.phase === "MAIN" ? 4 : battle.phase === "FIGHT" ? getActivePlayerMon().moves.length : battle.phase === "BAG" ? 2 : player.party.length;
-        battle.cursor = (battle.cursor + 1) % max;
-        beep(520, 0.04);
-      }
-    } else if (key === "ArrowLeft" || key === "a" || key === "A") {
-      if (state === "WORLD") movePlayer(-1, 0, "left");
-      else if (state === "STARTER_SELECT") { starterCursor = (starterCursor + 2) % 3; beep(520, 0.04); }
-    } else if (key === "ArrowRight" || key === "d" || key === "D") {
-      if (state === "WORLD") movePlayer(1, 0, "right");
-      else if (state === "STARTER_SELECT") { starterCursor = (starterCursor + 1) % 3; beep(520, 0.04); }
-    } else if (key === "z" || key === "Z" || key === " ") {
+      return;
+    }
+
+    if (key === "z" || key === "Z" || key === " ") {
       if (state === "TITLE") {
         const hasSave = !!getSaveSummary();
         if (titleCursor === 0 && hasSave && loadGame()) {
@@ -987,6 +1030,7 @@
           startNewGame();
         }
       } else if (state === "STARTER_SELECT") {
+        if (starterLockFrames > 0) return;
         const choices = ["Emberkit", "Tidalfin", "Mossling"];
         const chosen = choices[starterCursor];
         player.party = [createMon(chosen, 5)];
@@ -994,33 +1038,47 @@
         updateDynamicGates();
         saveGame(true);
         openDialogue([
-          `You chose ${chosen}! What a lively partner!`,
-          "PROF. ROWAN: I've given you 5 Capture Orbs and 2 Potions.",
-          "QUEST 2: Head north into Route 1's tall grass and catch a wild monster!"
+          `You chose ${chosen}! Prof. Rowan gave you 5 Orbs and 2 Potions.`,
+          "QUEST 2: Walk north into Route 1's tall grass and catch 1 wild monster!"
         ]);
       } else if (state === "DIALOGUE") {
         advanceDialogue();
       } else if (state === "WORLD") {
         interactWithWorld();
       } else if (state === "MENU") {
-        if (menuCursor === 0) state = "QUESTS";
-        else if (menuCursor === 1) {
-          if (player.bag.potions > 0 && player.party.some(m => m.hp < m.maxHp)) {
-            const target = player.party.find(m => m.hp < m.maxHp);
-            player.bag.potions--;
-            target.hp = Math.min(target.maxHp, target.hp + 25);
-            beep(720, 0.1);
+        if (menuCursor === 0) {
+          state = "QUESTS";
+          beep(600, 0.05);
+        } else if (menuCursor === 1) {
+          if (player.party.length === 0) {
+            state = "WORLD";
+            openDialogue("You don't have a monster yet! Talk to Prof. Rowan first.");
+          } else if (player.bag.potions <= 0) {
+            state = "WORLD";
+            openDialogue("You don't have any Potions left!");
           } else {
-            beep(200, 0.08);
+            const target = player.party.find(m => m.hp < m.maxHp);
+            if (!target) {
+              state = "WORLD";
+              openDialogue("Your party is already at full HP!");
+            } else {
+              player.bag.potions--;
+              const healed = Math.min(target.maxHp - target.hp, 25);
+              target.hp += healed;
+              saveGame(true);
+              state = "WORLD";
+              openDialogue(`Used Potion on ${target.species}! Restored ${healed} HP.`);
+            }
           }
         } else if (menuCursor === 2) {
           saveGame(false);
           state = "WORLD";
-        } else if (menuCursor === 3) {
+        } else {
           state = "WORLD";
         }
       } else if (state === "QUESTS") {
         state = "WORLD";
+        beep(450, 0.05);
       } else if (state === "BATTLE" && battle.phase !== "BUSY") {
         handleBattleConfirm();
       }
@@ -1033,7 +1091,7 @@
         beep(400, 0.05);
       }
     } else if (key === "Enter") {
-      if (state === "WORLD") { menuCursor = 0; state = "MENU"; beep(600, 0.06); }
+      if (state === "WORLD") { heldDirs.length = 0; menuCursor = 0; state = "MENU"; beep(600, 0.06); }
       else if (state === "MENU" || state === "QUESTS") { state = "WORLD"; beep(400, 0.05); }
       else if (state === "TITLE") handleActionKey("z");
     }
@@ -1046,13 +1104,11 @@
       else if (battle.cursor === 1) { battle.phase = "BAG"; battle.cursor = 0; }
       else if (battle.cursor === 2) { battle.phase = "SWITCH"; battle.cursor = 0; }
       else if (battle.cursor === 3) {
-        if (battle.isTrainer) {
-          battle.msg = "No running from a Trainer battle!";
-          beep(180, 0.08);
-        } else {
+        if (battle.isTrainer) { battle.msg = "Can't run from a Trainer!"; beep(180, 0.08); }
+        else {
           battle.msg = "Got away safely!";
           beep(420, 0.1);
-          setTimeout(() => { battle = null; state = "WORLD"; saveGame(true); }, 650);
+          setTimeout(() => { battle = null; state = "WORLD"; saveGame(true); }, 600);
         }
       }
     } else if (battle.phase === "FIGHT") {
@@ -1070,47 +1126,127 @@
         battle.phase = "BUSY";
         battle.msg = `Go, ${chosen.species}!`;
         beep(640, 0.1);
-        setTimeout(enemyFreeTurn, 850);
+        setTimeout(enemyFreeTurn, 800);
       }
     }
   }
 
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Shift") shiftHeld = true;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
-    handleActionKey(e.key);
+    if (!e.repeat) handleActionKey(e.key);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.key === "Shift") shiftHeld = false;
+    const dirMap = {
+      ArrowUp: "up", w: "up", W: "up",
+      ArrowDown: "down", s: "down", S: "down",
+      ArrowLeft: "left", a: "left", A: "left",
+      ArrowRight: "right", d: "right", D: "right"
+    };
+    if (dirMap[e.key]) removeDir(dirMap[e.key]);
+  });
+
+  document.querySelectorAll("[data-dir]").forEach(btn => {
+    const d = btn.dataset.dir;
+    btn.addEventListener("pointerdown", (e) => { e.preventDefault(); handleActionKey(d === "up" ? "ArrowUp" : d === "down" ? "ArrowDown" : d === "left" ? "ArrowLeft" : "ArrowRight"); });
+    btn.addEventListener("pointerup", () => removeDir(d));
+    btn.addEventListener("pointerleave", () => removeDir(d));
   });
 
   document.querySelectorAll("[data-key]").forEach(btn => {
-    btn.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      handleActionKey(btn.dataset.key);
-    });
+    btn.addEventListener("pointerdown", (e) => { e.preventDefault(); handleActionKey(btn.dataset.key); });
   });
 
   // =========================================================================
-  // === RENDERING ENGINE ===
+  // === PIXEL ART RENDERING ENGINE (240x180 INTERNAL RESOLUTION) ===
   // =========================================================================
-  function drawSpriteBox(cx, cy, speciesId, size = 56) {
+  function drawPixelMonster(cx, cy, speciesId, size = 28) {
     const s = SPECIES[speciesId];
+    const x = Math.floor(cx - size / 2);
+    const y = Math.floor(cy - size / 2);
+    ctx.fillStyle = "#182616";
+    ctx.fillRect(x - 1, y - 1, size + 2, size + 2);
     ctx.fillStyle = s.color;
-    ctx.beginPath();
-    ctx.roundRect(cx - size / 2, cy - size / 2, size, size, 12);
-    ctx.fill();
-    ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    // Accent belly & eyes
+    ctx.fillRect(x, y, size, size);
     ctx.fillStyle = s.accent;
-    ctx.fillRect(cx - size * 0.25, cy + size * 0.05, size * 0.5, size * 0.3);
+    ctx.fillRect(x + 4, y + Math.floor(size * 0.55), size - 8, Math.floor(size * 0.35));
+    // Pixel eyes
     ctx.fillStyle = "#111";
-    ctx.fillRect(cx - size * 0.24, cy - size * 0.16, 6, 7);
-    ctx.fillRect(cx + size * 0.12, cy - size * 0.16, 6, 7);
+    ctx.fillRect(x + 4, y + 6, 3, 4);
+    ctx.fillRect(x + size - 7, y + 6, 3, 4);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(x + 4, y + 6, 1, 1);
+    ctx.fillRect(x + size - 7, y + 6, 1, 1);
+  }
+
+  function drawPixelCharacter(px, py, coatColor, hatColor, dir, isMoving, stepFrame, hasExclamation) {
+    const x = Math.floor(px);
+    const y = Math.floor(py);
+    const bob = isMoving ? (mover.progress < 0.5 ? -1 : 0) : 0;
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(24, 38, 22, 0.35)";
+    ctx.fillRect(x + 3, y + 13, 10, 3);
+
+    // Animated pixel legs
+    ctx.fillStyle = "#1e293b";
+    if (isMoving) {
+      if (stepFrame === 0) {
+        ctx.fillRect(x + 4, y + 11, 3, 4);
+        ctx.fillRect(x + 9, y + 12, 3, 2);
+      } else {
+        ctx.fillRect(x + 4, y + 12, 3, 2);
+        ctx.fillRect(x + 9, y + 11, 3, 4);
+      }
+    } else {
+      ctx.fillRect(x + 4, y + 12, 3, 3);
+      ctx.fillRect(x + 9, y + 12, 3, 3);
+    }
+
+    // Torso / Coat
+    ctx.fillStyle = "#182616";
+    ctx.fillRect(x + 3, y + 6 + bob, 10, 7);
+    ctx.fillStyle = coatColor;
+    ctx.fillRect(x + 4, y + 7 + bob, 8, 5);
+
+    // Head
+    ctx.fillStyle = "#182616";
+    ctx.fillRect(x + 3, y + 1 + bob, 10, 6);
+    ctx.fillStyle = "#fde68a";
+    ctx.fillRect(x + 4, y + 2 + bob, 8, 4);
+
+    // Hat
+    ctx.fillStyle = hatColor;
+    ctx.fillRect(x + 3, y + bob, 10, 3);
+
+    // Eyes based on facing direction
+    ctx.fillStyle = "#111";
+    if (dir === "down") {
+      ctx.fillRect(x + 5, y + 4 + bob, 1, 2);
+      ctx.fillRect(x + 10, y + 4 + bob, 1, 2);
+    } else if (dir === "left") {
+      ctx.fillRect(x + 4, y + 4 + bob, 1, 2);
+    } else if (dir === "right") {
+      ctx.fillRect(x + 11, y + 4 + bob, 1, 2);
+    }
+
+    // Quest Exclamation bubble
+    if (hasExclamation) {
+      ctx.fillStyle = "#182616";
+      ctx.fillRect(x + 5, y - 9, 6, 8);
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(x + 6, y - 8, 4, 6);
+      ctx.fillStyle = "#182616";
+      ctx.fillRect(x + 7, y - 7, 2, 3);
+      ctx.fillRect(x + 7, y - 3, 2, 1);
+    }
   }
 
   function drawWorld() {
-    const camX = Math.max(0, Math.min(MAP_W * TILE - W, player.x * TILE + TILE / 2 - W / 2));
-    const camY = Math.max(0, Math.min(MAP_H * TILE - H, player.y * TILE + TILE / 2 - H / 2));
+    const camX = Math.floor(Math.max(0, Math.min(MAP_W * TILE - W, mover.px + TILE / 2 - W / 2)));
+    const camY = Math.floor(Math.max(0, Math.min(MAP_H * TILE - H, mover.py + TILE / 2 - H / 2)));
 
     const startCol = Math.floor(camX / TILE);
     const endCol = Math.min(MAP_W - 1, Math.ceil((camX + W) / TILE));
@@ -1123,116 +1259,99 @@
         const sy = r * TILE - camY;
         const t = MAP[r][c];
 
-        // Ground base
-        ctx.fillStyle = r <= 21 && r > 11 ? "#c9dfad" : "#dff0c8";
+        // Crisp pixelated grass checkerboard ground
+        const alt = (r + c) % 2 === 0;
+        ctx.fillStyle = r <= 21 && r > 11 ? (alt ? "#c2d8a4" : "#b8cf99") : (alt ? "#d9ecc0" : "#cfe4b4");
         ctx.fillRect(sx, sy, TILE, TILE);
 
         if (t === 1) {
-          ctx.fillStyle = "#355e3b";
-          ctx.beginPath();
-          ctx.arc(sx + 16, sy + 16, 14, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#4f7942";
-          ctx.beginPath();
-          ctx.arc(sx + 14, sy + 13, 9, 0, Math.PI * 2);
-          ctx.fill();
+          // Pixel Tree
+          ctx.fillStyle = "#2d4f32";
+          ctx.fillRect(sx + 2, sy + 2, 12, 12);
+          ctx.fillStyle = "#487542";
+          ctx.fillRect(sx + 3, sy + 2, 10, 8);
+          ctx.fillStyle = "#6c4829";
+          ctx.fillRect(sx + 6, sy + 12, 4, 4);
         } else if (t === 2) {
+          // Pixel Tall Grass Blades
           ctx.fillStyle = "#76b041";
-          ctx.fillRect(sx + 2, sy + 2, TILE - 4, TILE - 4);
-          ctx.fillStyle = "#3e7b27";
-          ctx.fillRect(sx + 6, sy + 8, 4, 14);
-          ctx.fillRect(sx + 14, sy + 5, 4, 17);
-          ctx.fillRect(sx + 22, sy + 9, 4, 13);
+          ctx.fillRect(sx + 1, sy + 1, 14, 14);
+          ctx.fillStyle = "#356821";
+          ctx.fillRect(sx + 3, sy + 4, 2, 8);
+          ctx.fillRect(sx + 7, sy + 2, 2, 10);
+          ctx.fillRect(sx + 11, sy + 5, 2, 7);
         } else if (t === 3) {
+          // Pixel Water
           ctx.fillStyle = "#3b82f6";
           ctx.fillRect(sx, sy, TILE, TILE);
           ctx.fillStyle = "#93c5fd";
-          ctx.fillRect(sx + 6, sy + 10, 12, 3);
+          ctx.fillRect(sx + 3, sy + 5, 6, 2);
         } else if (t === 4) {
+          // Healing Fountain
           ctx.fillStyle = "#0ea5e9";
-          ctx.beginPath();
-          ctx.arc(sx + 16, sy + 16, 13, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = "#f8fafc";
-          ctx.lineWidth = 2;
-          ctx.stroke();
+          ctx.fillRect(sx + 2, sy + 2, 12, 12);
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillRect(sx + 6, sy + 4, 4, 8);
+          ctx.fillRect(sx + 4, sy + 6, 8, 4);
         } else if (t === 5) {
+          // Building Brick Wall
           ctx.fillStyle = r < 10 ? "#78350f" : "#b91c1c";
           ctx.fillRect(sx, sy, TILE, TILE);
-          ctx.strokeStyle = "#1e293b";
-          ctx.strokeRect(sx + 1, sy + 1, TILE - 2, TILE - 2);
+          ctx.fillStyle = "#1e293b";
+          ctx.fillRect(sx, sy + 15, TILE, 1);
+          ctx.fillRect(sx + 15, sy, 1, TILE);
         } else if (t === 6) {
-          ctx.fillStyle = "#92400e";
-          ctx.fillRect(sx + 7, sy + 6, 18, 14);
-          ctx.fillRect(sx + 14, sy + 20, 4, 8);
+          // Wooden Sign
+          ctx.fillStyle = "#78350f";
+          ctx.fillRect(sx + 3, sy + 3, 10, 7);
+          ctx.fillRect(sx + 7, sy + 10, 2, 5);
         } else if (t === 7) {
+          // Gate Barrier
           ctx.fillStyle = "#dc2626";
-          ctx.fillRect(sx + 2, sy + 10, TILE - 4, 10);
-          ctx.fillStyle = "#fef08a";
-          ctx.fillRect(sx + 6, sy + 12, 6, 6);
-          ctx.fillRect(sx + 20, sy + 12, 6, 6);
+          ctx.fillRect(sx + 1, sy + 5, 14, 5);
+          ctx.fillStyle = "#facc15";
+          ctx.fillRect(sx + 3, sy + 6, 3, 3);
+          ctx.fillRect(sx + 10, sy + 6, 3, 3);
         }
       }
     }
 
-    // Draw NPCs (Prof. Rowan + Trainers)
-    drawCharacter(ROWAN.x * TILE - camX, ROWAN.y * TILE - camY, "#f8fafc", "#475569", player.questStep === 1 || player.questStep === 3 || player.questStep === 5);
-    for (const tr of Object.values(TRAINERS)) {
-      drawCharacter(tr.x * TILE - camX, tr.y * TILE - camY, tr.color, tr.hat, !player.defeatedTrainers[tr.id]);
+    // Draw Sprint Dust Particles
+    for (const d of mover.dust) {
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(Math.floor(d.x - camX), Math.floor(d.y - camY), 2, 2);
     }
 
-    // Draw Player
-    drawCharacter(player.x * TILE - camX, player.y * TILE - camY, "#dc2626", "#1d4ed8", false);
+    // Draw NPCs
+    drawPixelCharacter(ROWAN.x * TILE - camX, ROWAN.y * TILE - camY, "#f8fafc", "#475569", "down", false, 0, player.questStep === 1 || player.questStep === 3 || player.questStep === 5);
+    for (const tr of Object.values(TRAINERS)) {
+      drawPixelCharacter(tr.x * TILE - camX, tr.y * TILE - camY, tr.color, tr.hat, "down", false, 0, !player.defeatedTrainers[tr.id]);
+    }
 
-    // Top HUD Zone Banner
-    ctx.fillStyle = "rgba(24, 38, 22, 0.86)";
-    ctx.fillRect(8, 8, 250, 24);
+    // Draw Player (smooth pixel coordinates)
+    drawPixelCharacter(mover.px - camX, mover.py - camY, "#dc2626", "#1d4ed8", player.dir, mover.moving, mover.stepFrame, false);
+
+    // Compact Top HUD
+    ctx.fillStyle = "rgba(24, 38, 22, 0.88)";
+    ctx.fillRect(4, 4, 142, 13);
     ctx.fillStyle = "#e4f0d8";
-    ctx.font = "bold 12px monospace";
-    ctx.fillText(`${getZoneName(player.y)} | Q${Math.min(5, player.questStep)}/5`, 16, 24);
+    ctx.font = "bold 7px monospace";
+    ctx.fillText(`${getZoneName(player.y)} | Q${Math.min(5, player.questStep)}/5`, 8, 13);
+
+    if (isRunning()) {
+      ctx.fillStyle = "#b83232";
+      ctx.fillRect(150, 4, 26, 13);
+      ctx.fillStyle = "#fff";
+      ctx.fillText("RUN", 155, 13);
+    }
 
     if (autoSaveBannerTimer > 0) {
       autoSaveBannerTimer--;
       ctx.fillStyle = "#15803d";
-      ctx.fillRect(W - 122, 8, 114, 24);
+      ctx.fillRect(W - 58, 4, 54, 13);
       ctx.fillStyle = "#fff";
-      ctx.fillText(saveFlashText, W - 112, 24);
+      ctx.fillText(saveFlashText, W - 54, 13);
     }
-  }
-
-  function drawCharacter(sx, sy, coatColor, hatColor, hasExclamation) {
-    ctx.fillStyle = coatColor;
-    ctx.beginPath();
-    ctx.roundRect(sx + 6, sy + 11, 20, 17, 4);
-    ctx.fill();
-    ctx.fillStyle = "#fde68a";
-    ctx.beginPath();
-    ctx.arc(sx + 16, sy + 10, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = hatColor;
-    ctx.fillRect(sx + 9, sy + 3, 14, 5);
-
-    if (hasExclamation) {
-      ctx.fillStyle = "#facc15";
-      ctx.fillRect(sx + 12, sy - 12, 8, 11);
-      ctx.fillStyle = "#111";
-      ctx.font = "bold 11px monospace";
-      ctx.fillText("!", sx + 13, sy - 3);
-    }
-  }
-
-  function drawDialogueBox(lines, idx) {
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(14, H - 104, W - 28, 90);
-    ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(14, H - 104, W - 28, 90);
-
-    ctx.fillStyle = "#182616";
-    ctx.font = "bold 13px monospace";
-    wrapText(lines[idx] || "", 28, H - 78, W - 56, 20);
-    ctx.font = "11px monospace";
-    ctx.fillText("[A / Z] Continue ▼", W - 150, H - 22);
   }
 
   function wrapText(text, x, y, maxW, lineH) {
@@ -1252,79 +1371,88 @@
     ctx.fillText(line, x, cy);
   }
 
+  function drawDialogueBox(lines, idx) {
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(6, H - 52, W - 12, 46);
+    ctx.strokeStyle = "#182616";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(6, H - 52, W - 12, 46);
+
+    ctx.fillStyle = "#182616";
+    ctx.font = "bold 7px monospace";
+    wrapText(lines[idx] || "", 12, H - 40, W - 24, 10);
+    ctx.fillText("[A/Z] ▼", W - 44, H - 10);
+  }
+
   function drawTitleScreen() {
     ctx.fillStyle = "#182616";
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "#9bbc7c";
-    ctx.fillRect(16, 16, W - 32, H - 32);
+    ctx.fillRect(8, 8, W - 16, H - 16);
 
     ctx.fillStyle = "#182616";
-    ctx.font = "bold 26px monospace";
-    ctx.fillText("POCKET MONSTERS", 118, 76);
-    ctx.font = "bold 16px monospace";
-    ctx.fillText("OAKHAVEN QUEST EDITION", 132, 102);
+    ctx.font = "bold 13px monospace";
+    ctx.fillText("POCKET MONSTERS", 56, 36);
+    ctx.font = "bold 8px monospace";
+    ctx.fillText("OAKHAVEN QUEST EDITION", 64, 50);
 
-    drawSpriteBox(145, 165, "Emberkit", 44);
-    drawSpriteBox(240, 165, "Tidalfin", 44);
-    drawSpriteBox(335, 165, "Mossling", 44);
+    drawPixelMonster(72, 82, "Emberkit", 22);
+    drawPixelMonster(120, 82, "Tidalfin", 22);
+    drawPixelMonster(168, 82, "Mossling", 22);
 
     const save = getSaveSummary();
     ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(88, 212, 304, 108);
+    ctx.fillRect(36, 106, 168, 56);
     ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(88, 212, 304, 108);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(36, 106, 168, 56);
 
     ctx.fillStyle = "#182616";
-    ctx.font = "bold 15px monospace";
+    ctx.font = "bold 8px monospace";
     if (save && save.player) {
       const lead = save.player.party[0];
-      ctx.fillText(`${titleCursor === 0 ? "▶ " : "  "}CONTINUE (${lead ? lead.species + " Lv." + lead.level : "Saved"})`, 104, 244);
-      ctx.font = "12px monospace";
-      ctx.fillText(`   Badges: ${save.player.badges.length} | Saved: ${save.savedAt}`, 104, 264);
-      ctx.font = "bold 15px monospace";
-      ctx.fillText(`${titleCursor === 1 ? "▶ " : "  "}NEW GAME`, 104, 296);
+      ctx.fillText(`${titleCursor === 0 ? "▶ " : "  "}CONTINUE (${lead ? lead.species + " Lv." + lead.level : "Saved"})`, 44, 122);
+      ctx.font = "7px monospace";
+      ctx.fillText(`  Badges: ${save.player.badges.length} | ${save.savedAt}`, 44, 134);
+      ctx.font = "bold 8px monospace";
+      ctx.fillText(`${titleCursor === 1 ? "▶ " : "  "}NEW GAME`, 44, 150);
     } else {
       titleCursor = 1;
-      ctx.fillText("▶ NEW GAME", 155, 258);
-      ctx.font = "12px monospace";
-      ctx.fillText("Press [A / Z] or [START] to Begin", 118, 288);
+      ctx.fillText("▶ NEW GAME", 82, 130);
+      ctx.font = "7px monospace";
+      ctx.fillText("Press [A / Z] to Start", 68, 146);
     }
   }
 
   function drawStarterSelect() {
+    if (starterLockFrames > 0) starterLockFrames--;
     ctx.fillStyle = "#e4f0d8";
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "#182616";
-    ctx.font = "bold 18px monospace";
-    ctx.fillText("CHOOSE YOUR STARTER PARTNER", 88, 44);
+    ctx.font = "bold 9px monospace";
+    ctx.fillText("CHOOSE YOUR STARTER PARTNER", 42, 22);
 
-    const starters = [
-      { id: "Emberkit", desc: "Fire Type | Agile Striker" },
-      { id: "Tidalfin", desc: "Water Type | Balanced Guard" },
-      { id: "Mossling", desc: "Grass Type | Sturdy Tank" }
-    ];
-
+    const starters = ["Emberkit", "Tidalfin", "Mossling"];
     starters.forEach((st, i) => {
-      const bx = 34 + i * 144;
+      const bx = 14 + i * 74;
       ctx.fillStyle = starterCursor === i ? "#fef08a" : "#f8fafc";
-      ctx.fillRect(bx, 74, 128, 196);
+      ctx.fillRect(bx, 36, 64, 102);
       ctx.strokeStyle = starterCursor === i ? "#dc2626" : "#182616";
-      ctx.lineWidth = starterCursor === i ? 4 : 2;
-      ctx.strokeRect(bx, 74, 128, 196);
+      ctx.lineWidth = starterCursor === i ? 2 : 1;
+      ctx.strokeRect(bx, 36, 64, 102);
 
-      drawSpriteBox(bx + 64, 134, st.id, 52);
+      drawPixelMonster(bx + 32, 68, st, 26);
       ctx.fillStyle = "#182616";
-      ctx.font = "bold 14px monospace";
-      ctx.fillText(st.id, bx + 26, 190);
-      ctx.font = "11px monospace";
-      ctx.fillText(SPECIES[st.id].type + " Type", bx + 30, 212);
-      ctx.fillText("Lv. 5", bx + 44, 232);
+      ctx.font = "bold 8px monospace";
+      ctx.fillText(st, bx + 10, 98);
+      ctx.font = "7px monospace";
+      ctx.fillText(SPECIES[st].type, bx + 16, 112);
+      ctx.fillText("Lv.5", bx + 20, 124);
     });
 
     ctx.fillStyle = "#182616";
-    ctx.font = "bold 13px monospace";
-    ctx.fillText("◀ ▶ Select Starter   |   [A / Z] Confirm", 82, 318);
+    ctx.font = "bold 7px monospace";
+    ctx.fillText("◀ ▶ Select   |   [A / Z] Confirm", 44, 160);
   }
 
   function drawBattle() {
@@ -1334,164 +1462,151 @@
     const pMon = getActivePlayerMon();
     const eMon = getActiveEnemyMon();
 
-    // Platforms
     ctx.fillStyle = "#9bbc7c";
-    ctx.beginPath(); ctx.ellipse(355, 138, 76, 22, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(125, 232, 82, 24, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(142, 64, 72, 12);
+    ctx.fillRect(26, 112, 76, 12);
 
-    // Sprites
     if (battle.animFlash > 0) battle.animFlash--;
-    if (battle.animFlash % 2 === 0) drawSpriteBox(355, 104, eMon.species, 60);
-    drawSpriteBox(125, 194, pMon.species, 68);
+    if (battle.animFlash % 2 === 0) drawPixelMonster(178, 52, eMon.species, 28);
+    drawPixelMonster(64, 98, pMon.species, 32);
 
-    // Enemy HUD Box
-    drawHpPlate(18, 16, `${eMon.species} Lv.${eMon.level}`, eMon.hp, eMon.maxHp, eMon.type);
-    // Player HUD Box
-    drawHpPlate(244, 174, `${pMon.species} Lv.${pMon.level}`, pMon.hp, pMon.maxHp, `${pMon.hp}/${pMon.maxHp} HP`);
+    drawHpPlate(8, 8, `${eMon.species} Lv.${eMon.level}`, eMon.hp, eMon.maxHp, eMon.type);
+    drawHpPlate(122, 86, `${pMon.species} Lv.${pMon.level}`, pMon.hp, pMon.maxHp, `${pMon.hp}/${pMon.maxHp} HP`);
 
-    // Bottom Battle Panel
     ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(10, 248, W - 20, 102);
+    ctx.fillRect(5, 124, W - 10, 51);
     ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(10, 248, W - 20, 102);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(5, 124, W - 10, 51);
 
     ctx.fillStyle = "#182616";
     if (battle.phase === "BUSY") {
-      ctx.font = "bold 13px monospace";
-      wrapText(battle.msg, 24, 280, W - 48, 20);
+      ctx.font = "bold 7px monospace";
+      wrapText(battle.msg, 12, 138, W - 24, 10);
     } else if (battle.phase === "MAIN") {
-      ctx.font = "bold 12px monospace";
-      wrapText(battle.msg, 22, 274, 248, 18);
+      ctx.font = "bold 7px monospace";
+      wrapText(battle.msg, 10, 136, 124, 9);
       const opts = ["FIGHT", "BAG", "PARTY", "RUN"];
       opts.forEach((op, i) => {
-        ctx.font = "bold 14px monospace";
-        ctx.fillText(`${battle.cursor === i ? "▶ " : "  "}${op}`, 286, 274 + i * 20);
+        ctx.font = "bold 8px monospace";
+        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${op}`, 146, 136 + i * 10);
       });
     } else if (battle.phase === "FIGHT") {
       pMon.moves.forEach((mKey, i) => {
         const mv = MOVES[mKey];
-        ctx.font = "bold 13px monospace";
-        ctx.fillText(`${battle.cursor === i ? "▶ " : "  "}${mv.name} (${mv.type} / Pow ${mv.power})`, 24, 274 + i * 22);
+        ctx.font = "bold 7px monospace";
+        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${mv.name} (${mv.type})`, 12, 136 + i * 11);
       });
-      ctx.font = "11px monospace";
-      ctx.fillText("[B / X] Back", 370, 338);
+      ctx.fillText("[B/X] Back", 184, 169);
     } else if (battle.phase === "BAG") {
       const items = [
-        `Capture Orb x${player.bag.orbs} (Catch wild monster)`,
-        `Potion x${player.bag.potions} (Restore 25 HP)`
+        `Capture Orb x${player.bag.orbs}`,
+        `Potion x${player.bag.potions} (+25 HP)`
       ];
       items.forEach((it, i) => {
-        ctx.font = "bold 13px monospace";
-        ctx.fillText(`${battle.cursor === i ? "▶ " : "  "}${it}`, 24, 282 + i * 26);
+        ctx.font = "bold 7px monospace";
+        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${it}`, 12, 140 + i * 13);
       });
-      ctx.font = "11px monospace";
-      ctx.fillText("[B / X] Back", 370, 338);
+      ctx.fillText("[B/X] Back", 184, 169);
     } else if (battle.phase === "SWITCH") {
       player.party.forEach((m, i) => {
-        ctx.font = "bold 12px monospace";
-        ctx.fillText(`${battle.cursor === i ? "▶ " : "  "}${m.species} Lv.${m.level} (${m.hp}/${m.maxHp} HP)`, 24, 270 + i * 19);
+        ctx.font = "bold 7px monospace";
+        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${m.species} Lv.${m.level} (${m.hp}/${m.maxHp})`, 12, 135 + i * 9);
       });
-      ctx.font = "11px monospace";
-      ctx.fillText("[B / X] Back", 370, 338);
+      ctx.fillText("[B/X] Back", 184, 169);
     }
   }
 
   function drawHpPlate(x, y, title, hp, maxHp, subText) {
     ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(x, y, 218, 58);
+    ctx.fillRect(x, y, 108, 30);
     ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x, y, 218, 58);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, 108, 30);
 
     ctx.fillStyle = "#182616";
-    ctx.font = "bold 13px monospace";
-    ctx.fillText(title, x + 10, y + 20);
+    ctx.font = "bold 7px monospace";
+    ctx.fillText(title, x + 5, y + 10);
 
     const ratio = Math.max(0, hp / maxHp);
     ctx.fillStyle = "#cbd5e1";
-    ctx.fillRect(x + 10, y + 28, 196, 10);
+    ctx.fillRect(x + 5, y + 14, 98, 5);
     ctx.fillStyle = ratio > 0.5 ? "#22c55e" : ratio > 0.2 ? "#eab308" : "#ef4444";
-    ctx.fillRect(x + 10, y + 28, Math.floor(196 * ratio), 10);
+    ctx.fillRect(x + 5, y + 14, Math.floor(98 * ratio), 5);
 
     ctx.fillStyle = "#475569";
-    ctx.font = "11px monospace";
-    ctx.fillText(subText, x + 10, y + 51);
+    ctx.font = "6px monospace";
+    ctx.fillText(subText, x + 5, y + 26);
   }
 
   function drawStartMenu() {
     ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(268, 14, 198, 180);
+    ctx.fillRect(130, 8, 104, 92);
     ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(268, 14, 198, 180);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(130, 8, 104, 92);
 
     const items = [
-      "QUESTS & BADGES",
-      `USE POTION (${player.bag.potions})`,
+      "QUESTS & PARTY",
+      `POTION (${player.bag.potions})`,
       "SAVE GAME",
       "EXIT MENU"
     ];
     ctx.fillStyle = "#182616";
-    ctx.font = "bold 14px monospace";
+    ctx.font = "bold 7px monospace";
     items.forEach((it, i) => {
-      ctx.fillText(`${menuCursor === i ? "▶ " : "  "}${it}`, 280, 48 + i * 34);
+      ctx.fillText(`${menuCursor === i ? "▶" : " "}${it}`, 136, 24 + i * 17);
     });
-    ctx.font = "11px monospace";
-    ctx.fillText(`Orbs: ${player.bag.orbs} | Wins: ${player.wins}`, 284, 182);
+    ctx.font = "6px monospace";
+    ctx.fillText(`Orbs: ${player.bag.orbs} | Wins: ${player.wins}`, 138, 93);
   }
 
   function drawQuestScreen() {
     ctx.fillStyle = "#e4f0d8";
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "#182616";
-    ctx.font = "bold 18px monospace";
-    ctx.fillText("TRAINER CARD & QUEST LOG", 104, 34);
+    ctx.font = "bold 9px monospace";
+    ctx.fillText("QUEST LOG & PARTY", 68, 16);
 
-    // Quest Box
     ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(20, 48, W - 40, 96);
+    ctx.fillRect(10, 22, W - 20, 48);
     ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(20, 48, W - 40, 96);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(10, 22, W - 20, 48);
     ctx.fillStyle = "#182616";
-    ctx.font = "bold 13px monospace";
-    ctx.fillText(`CURRENT OBJECTIVE (STEP ${Math.min(5, player.questStep)}/5):`, 32, 70);
-    ctx.font = "12px monospace";
-    wrapText(QUEST_OBJECTIVES[player.questStep] || QUEST_OBJECTIVES[6], 32, 92, W - 64, 18);
+    ctx.font = "bold 7px monospace";
+    ctx.fillText(`OBJECTIVE (STEP ${Math.min(5, player.questStep)}/5):`, 16, 33);
+    wrapText(QUEST_OBJECTIVES[player.questStep] || QUEST_OBJECTIVES[6], 16, 44, W - 32, 9);
 
-    // Badge & Stats Box
     ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(20, 156, W - 40, 66);
-    ctx.strokeRect(20, 156, W - 40, 66);
+    ctx.fillRect(10, 75, W - 20, 32);
+    ctx.strokeRect(10, 75, W - 20, 32);
     ctx.fillStyle = "#182616";
-    ctx.font = "bold 13px monospace";
     const hasBadge = player.badges.includes("Boulder Crest");
-    ctx.fillText(`BADGES: ${hasBadge ? "[★ BOULDER CREST BADGE]" : "None yet (Defeat Stonecrest Gym)"}`, 32, 180);
-    ctx.font = "12px monospace";
-    ctx.fillText(`Wild Captures: ${player.captures}  |  Battles Won: ${player.wins}  |  Orbs: ${player.bag.orbs}`, 32, 204);
+    ctx.fillText(`BADGE: ${hasBadge ? "★ BOULDER CREST" : "None yet"}`, 16, 87);
+    ctx.fillText(`Captures: ${player.captures} | Wins: ${player.wins} | Orbs: ${player.bag.orbs}`, 16, 99);
 
-    // Party Box
     ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(20, 232, W - 40, 96);
-    ctx.strokeRect(20, 232, W - 40, 96);
+    ctx.fillRect(10, 112, W - 20, 50);
+    ctx.strokeRect(10, 112, W - 20, 50);
     ctx.fillStyle = "#182616";
-    ctx.font = "bold 13px monospace";
-    ctx.fillText("YOUR PARTY:", 32, 252);
-    player.party.forEach((m, i) => {
-      ctx.font = "12px monospace";
-      ctx.fillText(`${i + 1}. ${m.species} (${m.type}) — Lv.${m.level} | HP ${m.hp}/${m.maxHp}`, 32, 272 + i * 17);
-    });
+    ctx.fillText("PARTY:", 16, 123);
+    if (player.party.length === 0) {
+      ctx.fillText("No monsters yet — talk to Prof. Rowan!", 16, 136);
+    } else {
+      player.party.forEach((m, i) => {
+        ctx.fillText(`${i + 1}. ${m.species} Lv.${m.level} (${m.hp}/${m.maxHp} HP)`, 16, 134 + i * 9);
+      });
+    }
 
-    ctx.font = "bold 12px monospace";
-    ctx.fillText("Press [A / Z] or [B / X] to Return", 118, 348);
+    ctx.fillText("[A/Z] or [B/X] Back", 76, 173);
   }
 
   // =========================================================================
   // === MAIN LOOP ===
   // =========================================================================
   function loop() {
-    if (moveCooldown > 0) moveCooldown--;
+    updateMovement();
 
     if (state === "TITLE") drawTitleScreen();
     else if (state === "STARTER_SELECT") drawStarterSelect();

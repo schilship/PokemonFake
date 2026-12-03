@@ -3,16 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>Pocket Monsters: Oakhaven Quest</title>
+<title>Pocket Monsters: Red Version — Oakhaven Quest</title>
 <style>
   :root {
     --shell: #c7c4bc;
     --shell-dark: #9c988e;
     --bezel: #363945;
-    --lcd-light: #e4f0d8;
-    --lcd-mid: #9bbc7c;
-    --lcd-dark: #435c38;
-    --lcd-ink: #182616;
   }
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
   body {
@@ -62,7 +58,7 @@
     position: relative;
     width: 100%;
     aspect-ratio: 4 / 3;
-    background: var(--lcd-light);
+    background: #f8f8f0;
     border: 4px solid #1e2028;
     border-radius: 4px;
     overflow: hidden;
@@ -85,7 +81,7 @@
     justify-content: space-between;
     align-items: center;
   }
-  .brand span { font-size: 11px; font-style: normal; color: #545968; }
+  .brand span { font-size: 11px; font-style: normal; color: #8f1d1d; font-weight: bold; }
   .controls {
     display: flex;
     justify-content: space-between;
@@ -177,15 +173,15 @@
   <div class="bezel">
     <div class="bezel-header">
       <div class="battery"><span class="led"></span> BATTERY</div>
-      <div>DOT MATRIX WITH STEREO SOUND</div>
+      <div>GAME BOY COLOR EDITION</div>
     </div>
     <div class="screen-wrap">
-      <!-- Low-res internal pixel canvas (240x180) scaled cleanly for authentic crisp pixel art -->
-      <canvas id="game" width="240" height="180"></canvas>
+      <!-- 240x192 = exact 15x12 tiles of 16x16px (Fixed-screen rooms, zero camera jitter!) -->
+      <canvas id="game" width="240" height="192"></canvas>
     </div>
   </div>
   <div class="brand">
-    POCKET MONSTERS <span>OAKHAVEN QUEST</span>
+    POCKET MONSTERS <span>RED VERSION</span>
   </div>
   <div class="controls">
     <div class="dpad">
@@ -221,9 +217,12 @@
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
 
-  // Authentic GBA/GBC pixel resolution (240x180, 16x16 tiles)
-  const W = 240, H = 180, TILE = 16;
-  const SAVE_KEY = "oakhaven_quest_save_v2";
+  // Each zone is a fixed 15x12 tile screen (240x192 px) — camera never jitters!
+  const W = 240, H = 192, TILE = 16;
+  const ROOM_COLS = 15, ROOM_ROWS = 12;
+  const SAVE_KEY = "oakhaven_red_version_save_v3";
+
+  let tick = 0;
 
   // =========================================================================
   // === AUDIO SYNTHESIZER ===
@@ -251,7 +250,7 @@
   };
 
   // =========================================================================
-  // === CUSTOMIZE HERE: MOVES & TYPE EFFECTIVENESS ===
+  // === CUSTOMIZE HERE: MOVES & TYPE CHART ===
   // =========================================================================
   const TYPE_CHART = {
     Fire:     { Grass: 2, Bug: 2, Water: 0.5, Rock: 0.5, Fire: 0.5 },
@@ -280,23 +279,22 @@
   };
 
   // =========================================================================
-  // === CUSTOMIZE HERE: MONSTER SPECIES & STATS ===
+  // === CUSTOMIZE HERE: MONSTER SPECIES & PIXEL SPRITE ART ===
   // =========================================================================
   const SPECIES = {
-    Emberkit:  { id: "Emberkit",  type: "Fire",     hp: 46, atk: 56, def: 42, spd: 55, color: "#e85d35", accent: "#ffd166", moves: ["Scratch", "Ember", "FlameWheel"] },
-    Tidalfin:  { id: "Tidalfin",  type: "Water",    hp: 50, atk: 48, def: 52, spd: 48, color: "#3b82f6", accent: "#bae6fd", moves: ["Tackle", "WaterGun", "BubbleBeam"] },
-    Mossling:  { id: "Mossling",  type: "Grass",    hp: 52, atk: 50, def: 54, spd: 44, color: "#22c55e", accent: "#bbf7d0", moves: ["Tackle", "VineWhip", "RazorLeaf"] },
-    Pipmouse:  { id: "Pipmouse",  type: "Normal",   hp: 38, atk: 44, def: 36, spd: 58, color: "#a88b73", accent: "#f3e8dd", moves: ["Tackle", "QuickAttack"] },
-    Zappup:    { id: "Zappup",    type: "Electric", hp: 42, atk: 52, def: 40, spd: 62, color: "#eab308", accent: "#fef08a", moves: ["QuickAttack", "Spark"] },
-    Leafbug:   { id: "Leafbug",   type: "Bug",      hp: 42, atk: 46, def: 44, spd: 46, color: "#65a30d", accent: "#ecfccb", moves: ["Tackle", "BugBite", "VineWhip"] },
-    Cragmite:  { id: "Cragmite",  type: "Rock",     hp: 54, atk: 55, def: 64, spd: 32, color: "#78716c", accent: "#d6d3d1", moves: ["Tackle", "RockThrow"] },
-    Titanodon: { id: "Titanodon", type: "Rock",     hp: 64, atk: 62, def: 70, spd: 36, color: "#57534e", accent: "#f59e0b", moves: ["RockThrow", "StoneEdge", "Tackle"] }
+    Emberkit:  { id: "Emberkit",  type: "Fire",     hp: 46, atk: 56, def: 42, spd: 55, color: "#e05028", accent: "#f8d078", moves: ["Scratch", "Ember", "FlameWheel"] },
+    Tidalfin:  { id: "Tidalfin",  type: "Water",    hp: 50, atk: 48, def: 52, spd: 48, color: "#3888d8", accent: "#e8d898", moves: ["Tackle", "WaterGun", "BubbleBeam"] },
+    Mossling:  { id: "Mossling",  type: "Grass",    hp: 52, atk: 50, def: 54, spd: 44, color: "#48a848", accent: "#286830", moves: ["Tackle", "VineWhip", "RazorLeaf"] },
+    Pipmouse:  { id: "Pipmouse",  type: "Normal",   hp: 38, atk: 44, def: 36, spd: 58, color: "#9868b8", accent: "#f0e8f8", moves: ["Tackle", "QuickAttack"] },
+    Zappup:    { id: "Zappup",    type: "Electric", hp: 42, atk: 52, def: 40, spd: 62, color: "#f0c828", accent: "#d83828", moves: ["QuickAttack", "Spark"] },
+    Leafbug:   { id: "Leafbug",   type: "Bug",      hp: 42, atk: 46, def: 44, spd: 46, color: "#78b830", accent: "#e8f8b8", moves: ["Tackle", "BugBite", "VineWhip"] },
+    Cragmite:  { id: "Cragmite",  type: "Rock",     hp: 54, atk: 55, def: 64, spd: 32, color: "#888078", accent: "#c8c0b8", moves: ["Tackle", "RockThrow"] },
+    Titanodon: { id: "Titanodon", type: "Rock",     hp: 64, atk: 62, def: 70, spd: 36, color: "#605850", accent: "#e89828", moves: ["RockThrow", "StoneEdge", "Tackle"] }
   };
 
   function createMon(speciesId, level) {
     const s = SPECIES[speciesId];
     const maxHp = Math.floor((s.hp * 2 * level) / 100 + level + 12);
-    const unlockedMoves = s.moves.slice(0, level >= 7 ? 3 : 2);
     return {
       species: speciesId,
       type: s.type,
@@ -308,91 +306,128 @@
       spd: Math.floor((s.spd * 2 * level) / 100 + 6),
       exp: 0,
       nextExp: level * 22,
-      moves: unlockedMoves
+      moves: s.moves.slice(0, level >= 7 ? 3 : 2)
     };
   }
 
   // =========================================================================
-  // === CUSTOMIZE HERE: WORLD MAP (30x44 TILES) ===
+  // === CUSTOMIZE HERE: 4 FIXED-SCREEN ZONES (15x12 TILES EACH) ===
+  // Tile codes:
+  // 0 = Grass floor, 1 = Tree, 2 = Tall Grass, 3 = Water, 4 = Healing Fountain,
+  // 5 = Roof, 6 = Building Wall, 7 = Door, 8 = Wooden Sign, 9 = Gate, 10 = Dirt Path, 11 = Fence
   // =========================================================================
-  const MAP_W = 30, MAP_H = 44;
-  const MAP = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(0));
-
-  function fillRect(x0, y0, w, h, val) {
-    for (let y = y0; y < y0 + h; y++) {
-      for (let x = x0; x < x0 + w; x++) {
-        if (y >= 0 && y < MAP_H && x >= 0 && x < MAP_W) MAP[y][x] = val;
-      }
+  const ZONES = {
+    oakhaven: {
+      name: "OAKHAVEN TOWN",
+      northZone: "route1",
+      southZone: null,
+      grid: [
+        [1, 1, 1, 1, 1, 1,10,10,10, 1, 1, 1, 1, 1, 1],
+        [1, 0, 5, 5, 5, 5,10,10,10, 5, 5, 5, 5, 0, 1],
+        [1, 0, 5, 5, 5, 5,10,10,10, 5, 5, 5, 5, 0, 1],
+        [1, 0, 6, 6, 7, 6,10,10,10, 6, 7, 6, 6, 0, 1],
+        [1, 0, 0, 0,10, 0,10,10,10, 0,10, 0, 0, 0, 1],
+        [1, 0, 8,10,10,10,10,10,10,10,10,10, 8, 0, 1],
+        [1, 0, 0, 0, 0, 0,10, 4,10, 0, 0, 0, 0, 0, 1],
+        [1, 0,11,11,11, 0,10,10,10, 0,11,11,11, 0, 1],
+        [1, 0, 0, 0, 0, 0,10,10,10, 0, 3, 3, 3, 0, 1],
+        [1, 0, 0, 0, 0, 0,10,10,10, 0, 3, 3, 3, 0, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+      ]
+    },
+    route1: {
+      name: "ROUTE 1",
+      northZone: "woods",
+      southZone: "oakhaven",
+      encounters: [
+        { species: "Pipmouse", minLv: 2, maxLv: 4, weight: 55 },
+        { species: "Zappup",   minLv: 3, maxLv: 4, weight: 30 },
+        { species: "Leafbug",  minLv: 2, maxLv: 4, weight: 15 }
+      ],
+      grid: [
+        [1, 1, 1, 1, 1, 1,10,10,10, 1, 1, 1, 1, 1, 1],
+        [1, 2, 2, 2, 0, 0,10,10,10, 0, 0, 2, 2, 2, 1],
+        [1, 2, 2, 2, 0, 0,10,10,10, 0, 0, 2, 2, 2, 1],
+        [1, 2, 2, 0, 0,11,10,10,10,11, 0, 0, 2, 2, 1],
+        [1, 0, 0, 0, 0, 0,10,10,10, 0, 0, 0, 0, 0, 1],
+        [1, 0, 2, 2, 2, 0,10, 8,10, 0, 2, 2, 2, 0, 1],
+        [1, 0, 2, 2, 2, 0,10,10,10, 0, 2, 2, 2, 0, 1],
+        [1, 0, 2, 2, 2, 0,10,10,10, 0, 2, 2, 2, 0, 1],
+        [1, 0, 0, 0, 0, 0,10,10,10, 0, 0, 3, 3, 0, 1],
+        [1, 0, 0, 0, 0, 0,10,10,10, 0, 0, 3, 3, 0, 1],
+        [1, 1, 1, 1, 1, 1,10,10,10, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1,10,10,10, 1, 1, 1, 1, 1, 1]
+      ]
+    },
+    woods: {
+      name: "WHISPERING WOODS",
+      northZone: "stonecrest",
+      southZone: "route1",
+      encounters: [
+        { species: "Leafbug",  minLv: 4, maxLv: 6, weight: 45 },
+        { species: "Zappup",   minLv: 4, maxLv: 6, weight: 30 },
+        { species: "Cragmite", minLv: 5, maxLv: 7, weight: 25 }
+      ],
+      grid: [
+        [1, 1, 1, 1, 1, 1,10,10,10, 1, 1, 1, 1, 1, 1],
+        [1, 2, 2, 2, 1, 0,10,10,10, 0, 1, 2, 2, 2, 1],
+        [1, 2, 2, 2, 0, 0,10,10,10, 0, 0, 2, 2, 2, 1],
+        [1, 2, 2, 0, 0, 0,10,10,10, 0, 0, 0, 2, 2, 1],
+        [1, 1, 0, 0, 1, 0,10,10,10, 0, 1, 0, 0, 1, 1],
+        [1, 0, 0, 2, 2, 0,10,10,10, 0, 2, 2, 0, 0, 1],
+        [1, 0, 2, 2, 2, 0,10,10,10, 0, 2, 2, 2, 0, 1],
+        [1, 0, 2, 2, 0, 0,10, 8,10, 0, 0, 2, 2, 0, 1],
+        [1, 0, 0, 0, 0, 1,10,10,10, 1, 0, 0, 0, 0, 1],
+        [1, 1, 0, 0, 0, 0,10,10,10, 0, 0, 0, 0, 1, 1],
+        [1, 1, 1, 1, 1, 1,10,10,10, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1,10,10,10, 1, 1, 1, 1, 1, 1]
+      ]
+    },
+    stonecrest: {
+      name: "STONECREST GYM",
+      northZone: null,
+      southZone: "woods",
+      grid: [
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 1],
+        [1, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 1],
+        [1, 0, 0, 0, 6, 6, 6, 7, 6, 6, 6, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0,10,10,10, 0, 0, 0, 0, 0, 1],
+        [1, 0, 0, 4, 0, 0,10,10,10, 0, 0, 8, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0,10,10,10, 0, 0, 0, 0, 0, 1],
+        [1, 0,11,11,11, 0,10,10,10, 0,11,11,11, 0, 1],
+        [1, 0, 0, 0, 0, 0,10,10,10, 0, 0, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0,10,10,10, 0, 0, 0, 0, 0, 1],
+        [1, 1, 1, 1, 1, 1,10,10,10, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1,10,10,10, 1, 1, 1, 1, 1, 1]
+      ]
     }
-  }
-
-  fillRect(0, 0, MAP_W, 1, 1);
-  fillRect(0, MAP_H - 1, MAP_W, 1, 1);
-  fillRect(0, 0, 1, MAP_H, 1);
-  fillRect(MAP_W - 1, 0, 1, MAP_H, 1);
-
-  // Zone 4: Stonecrest Outpost & Gym
-  fillRect(1, 11, 12, 1, 1); fillRect(17, 11, 12, 1, 1);
-  fillRect(10, 2, 10, 4, 5);
-  MAP[5][14] = 0; MAP[5][15] = 0;
-  MAP[7][11] = 4;
-  MAP[7][18] = 6;
-
-  // Zone 3: Whispering Woods (Route 2)
-  fillRect(1, 21, 12, 1, 1); fillRect(17, 21, 12, 1, 1);
-  fillRect(3, 13, 8, 6, 2);
-  fillRect(19, 13, 8, 6, 2);
-  fillRect(12, 15, 2, 3, 1);
-  MAP[20][12] = 6;
-
-  // Zone 2: Route 1
-  fillRect(1, 32, 12, 1, 1); fillRect(17, 32, 12, 1, 1);
-  fillRect(4, 24, 8, 6, 2);
-  fillRect(18, 24, 8, 6, 2);
-  fillRect(23, 22, 4, 2, 3);
-  MAP[31][12] = 6;
-
-  // Zone 1: Oakhaven Town
-  fillRect(5, 34, 8, 4, 5);
-  MAP[37][8] = 0;
-  fillRect(18, 34, 7, 4, 5);
-  MAP[37][21] = 0;
-  MAP[39][14] = 4;
-  fillRect(3, 40, 5, 2, 3);
-  MAP[33][12] = 6;
-
-  const ENCOUNTER_TABLES = {
-    route1: [
-      { species: "Pipmouse", minLv: 2, maxLv: 4, weight: 55 },
-      { species: "Zappup",   minLv: 3, maxLv: 4, weight: 30 },
-      { species: "Leafbug",  minLv: 2, maxLv: 4, weight: 15 }
-    ],
-    woods: [
-      { species: "Leafbug",  minLv: 4, maxLv: 6, weight: 45 },
-      { species: "Zappup",   minLv: 4, maxLv: 6, weight: 30 },
-      { species: "Cragmite", minLv: 5, maxLv: 7, weight: 25 }
-    ]
   };
+
+  const ROWAN = { zone: "oakhaven", x: 4, y: 4 };
 
   const TRAINERS = {
     leo: {
       id: "leo",
+      zone: "woods",
       name: "Bug Catcher Leo",
-      x: 15, y: 16,
-      color: "#65a30d",
-      hat: "#eab308",
+      x: 8, y: 5,
+      color: "#48a848",
+      hat: "#f0c828",
       intro: "My bugs from Whispering Woods are super tough! Let's battle!",
       defeat: "Whoa! Your partner is way stronger than I thought!",
-      after: "Stonecrest Outpost is north of these woods. Gym Leader Terra awaits!",
+      after: "Stonecrest Gym is just north of these woods. Gym Leader Terra awaits!",
       rewardOrbs: 2,
       party: [{ species: "Leafbug", level: 5 }, { species: "Pipmouse", level: 5 }]
     },
     terra: {
       id: "terra",
+      zone: "stonecrest",
       name: "Leader Terra",
-      x: 14, y: 3,
-      color: "#9a3412",
-      hat: "#f59e0b",
+      x: 7, y: 4,
+      color: "#a83820",
+      hat: "#e89828",
       intro: "Welcome to Stonecrest Gym! My Rock-type monsters are unbreakable!",
       defeat: "Incredible! You shattered my defenses. Take the BOULDER CREST BADGE!",
       after: "Report your victory to Prof. Rowan in Oakhaven Town!",
@@ -402,7 +437,7 @@
   };
 
   // =========================================================================
-  // === GAME STATE, SMOOTH MOVEMENT & SAVE SYSTEM ===
+  // === GAME STATE, SMOOTH GRID WALKING & SAVE SYSTEM ===
   // =========================================================================
   let state = "TITLE";
   let titleCursor = 0;
@@ -411,13 +446,13 @@
   let menuCursor = 0;
   let autoSaveBannerTimer = 0;
   let saveFlashText = "";
+  let zoneFadeAlpha = 0;
 
-  // Smooth pixel movement state
   const mover = {
     moving: false,
-    fromX: 14, fromY: 39,
-    toX: 14, toY: 39,
-    px: 14 * TILE, py: 39 * TILE,
+    fromX: 7, fromY: 7,
+    toX: 7, toY: 7,
+    px: 7 * TILE, py: 7 * TILE,
     progress: 0,
     stepFrame: 0,
     dust: []
@@ -436,7 +471,8 @@
   };
 
   const player = {
-    x: 14, y: 39,
+    zone: "oakhaven",
+    x: 7, y: 7,
     dir: "up",
     party: [],
     bag: { orbs: 5, potions: 2 },
@@ -447,7 +483,8 @@
     badges: []
   };
 
-  function syncPlayerPixelPos(gx, gy) {
+  function syncPlayerPos(zoneName, gx, gy) {
+    player.zone = zoneName;
     player.x = gx;
     player.y = gy;
     mover.moving = false;
@@ -456,6 +493,20 @@
     mover.px = gx * TILE;
     mover.py = gy * TILE;
     mover.progress = 0;
+  }
+
+  function updateDynamicGates() {
+    // Oakhaven north exit (row 0, cols 6..8): gated until starter chosen (questStep >= 2)
+    const gate1 = player.questStep >= 2 ? 10 : 9;
+    ZONES.oakhaven.grid[0][6] = gate1;
+    ZONES.oakhaven.grid[0][7] = gate1;
+    ZONES.oakhaven.grid[0][8] = gate1;
+
+    // Route 1 north exit (row 0, cols 6..8): gated until first capture reported (questStep >= 4)
+    const gate2 = player.questStep >= 4 ? 10 : 9;
+    ZONES.route1.grid[0][6] = gate2;
+    ZONES.route1.grid[0][7] = gate2;
+    ZONES.route1.grid[0][8] = gate2;
   }
 
   function getSaveSummary() {
@@ -481,15 +532,15 @@
 
   function loadGame() {
     const data = getSaveSummary();
-    if (!data || !data.player) return false;
+    if (!data || !data.player || !ZONES[data.player.zone]) return false;
     Object.assign(player, data.player);
-    syncPlayerPixelPos(player.x, player.y);
+    syncPlayerPos(player.zone, player.x, player.y);
     updateDynamicGates();
     return true;
   }
 
   function startNewGame() {
-    syncPlayerPixelPos(14, 39);
+    syncPlayerPos("oakhaven", 7, 7);
     player.dir = "up";
     player.party = [];
     player.bag = { orbs: 5, potions: 2 };
@@ -501,36 +552,22 @@
     updateDynamicGates();
     state = "WORLD";
     openDialogue([
-      "Welcome to Oakhaven Town! Walk left to Prof. Rowan outside the red Lab.",
-      "Press [Z] or [A] next to him to pick your starter monster!"
+      "Welcome to Oakhaven Town! Prof. Rowan is waiting outside his Lab on the left.",
+      "Walk up to him and press [Z] or [A] to choose your starter monster!"
     ]);
   }
 
-  function updateDynamicGates() {
-    const gate1Val = player.questStep >= 2 ? 0 : 7;
-    for (let x = 13; x <= 16; x++) MAP[32][x] = gate1Val;
-    const gate2Val = player.questStep >= 4 ? 0 : 7;
-    for (let x = 13; x <= 16; x++) MAP[21][x] = gate2Val;
-  }
-
-  function getZoneName(y) {
-    if (y <= 11) return "STONECREST GYM";
-    if (y <= 21) return "WHISPERING WOODS";
-    if (y <= 32) return "ROUTE 1";
-    return "OAKHAVEN TOWN";
-  }
-
   const QUEST_OBJECTIVES = {
-    1: "Talk to Prof. Rowan outside Oakhaven Lab (west/left) to pick your starter.",
+    1: "Talk to Prof. Rowan outside Oakhaven Lab (left building) to pick your starter.",
     2: "Walk north into Route 1 tall grass and catch 1 wild monster with a Capture Orb!",
-    3: "Return to Prof. Rowan in Oakhaven Town to show him your caught monster.",
-    4: "Go north through Whispering Woods to Stonecrest Gym and beat Leader Terra!",
+    3: "Return south to Prof. Rowan in Oakhaven Town to show him your catch.",
+    4: "Head north through Whispering Woods to Stonecrest Gym and beat Leader Terra!",
     5: "Return to Prof. Rowan in Oakhaven Town with your Boulder Crest Badge!",
-    6: "QUEST COMPLETE! You earned the Boulder Crest Badge. Train for Legendary quests!"
+    6: "CHAMPION TRACK: You earned the Boulder Crest Badge! Train for Legendary quests!"
   };
 
   // =========================================================================
-  // === DIALOGUE SYSTEM ===
+  // === DIALOGUE & INTERACTIONS ===
   // =========================================================================
   let dialogueQueue = [];
   let dialogueIndex = 0;
@@ -555,65 +592,62 @@
     }
   }
 
-  // =========================================================================
-  // === NPC & OBJECT INTERACTIONS ===
-  // =========================================================================
-  const ROWAN = { x: 8, y: 38 };
-
   function interactWithWorld() {
     if (mover.moving) return;
     const dx = player.dir === "left" ? -1 : player.dir === "right" ? 1 : 0;
     const dy = player.dir === "up" ? -1 : player.dir === "down" ? 1 : 0;
     const tx = player.x + dx;
     const ty = player.y + dy;
+    const curZone = ZONES[player.zone];
 
-    // Allow talking to Rowan if facing him OR standing adjacent to him
-    const distRowan = Math.abs(player.x - ROWAN.x) + Math.abs(player.y - ROWAN.y);
-    if ((tx === ROWAN.x && ty === ROWAN.y) || distRowan === 1) {
-      talkToRowan();
-      return;
-    }
-
-    // Trainers
-    for (const tr of Object.values(TRAINERS)) {
-      const distTr = Math.abs(player.x - tr.x) + Math.abs(player.y - tr.y);
-      if ((tx === tr.x && ty === tr.y) || distTr === 1) {
-        talkToTrainer(tr);
+    if (player.zone === ROWAN.zone) {
+      const distR = Math.abs(player.x - ROWAN.x) + Math.abs(player.y - ROWAN.y);
+      if ((tx === ROWAN.x && ty === ROWAN.y) || distR === 1) {
+        talkToRowan();
         return;
       }
     }
 
-    const tile = MAP[ty]?.[tx];
+    for (const tr of Object.values(TRAINERS)) {
+      if (tr.zone === player.zone) {
+        const distT = Math.abs(player.x - tr.x) + Math.abs(player.y - tr.y);
+        if ((tx === tr.x && ty === tr.y) || distT === 1) {
+          talkToTrainer(tr);
+          return;
+        }
+      }
+    }
+
+    const tile = curZone.grid[ty]?.[tx];
     if (tile === 4) {
-      if (player.party.length === 0) {
-        openDialogue("Get a starter monster from Prof. Rowan first!");
-      } else {
+      if (player.party.length === 0) openDialogue("Get a starter monster from Prof. Rowan first!");
+      else {
         healParty();
         saveGame(true);
         openDialogue("The Healing Fountain restored your party to full HP!");
       }
       return;
     }
-    if (tile === 7) {
-      if (ty === 32) openDialogue("RANGER: Talk to Prof. Rowan in Oakhaven Town to get a starter first!");
+    if (tile === 9) {
+      if (player.zone === "oakhaven") openDialogue("RANGER: Talk to Prof. Rowan outside his Lab to get a starter first!");
       else openDialogue("RANGER: Catch 1 wild monster on Route 1 and report to Prof. Rowan first!");
       return;
     }
-    if (tile === 6) {
-      if (ty === 33) openDialogue("OAKHAVEN TOWN — Prof. Rowan's Lab is on the west side.");
-      else if (ty === 31) openDialogue("ROUTE 1 — Walk in tall grass to find wild monsters!");
-      else if (ty === 20) openDialogue("WHISPERING WOODS — North leads to Stonecrest Gym.");
-      else if (ty === 7) openDialogue("STONECREST GYM — Leader Terra (Rock Type).");
+    if (tile === 8) {
+      if (player.zone === "oakhaven") openDialogue("OAKHAVEN TOWN — Prof. Rowan's Research Lab is on the left.");
+      else if (player.zone === "route1") openDialogue("ROUTE 1 — Watch for wild monsters in the tall grass!");
+      else if (player.zone === "woods") openDialogue("WHISPERING WOODS — North leads to Stonecrest Gym.");
+      else if (player.zone === "stonecrest") openDialogue("STONECREST GYM — Leader Terra (Rock Type).");
     }
   }
 
   function talkToRowan() {
     if (player.questStep === 1 || player.party.length === 0) {
       openDialogue([
-        "PROF. ROWAN: Ready to start your adventure? Pick one of my three starters!"
+        "PROF. ROWAN: Ready to begin your journey? Pick one of my three starters!"
       ], () => {
         starterCursor = 0;
-        starterLockFrames = 18; // Prevents accidental double-press auto-selection
+        starterLockFrames = 18;
         state = "STARTER_SELECT";
       });
     } else if (player.questStep === 2) {
@@ -622,8 +656,8 @@
         talkToRowan();
       } else {
         openDialogue([
-          "PROF. ROWAN: Head north into Route 1's tall grass and weaken a wild monster.",
-          "Then open BAG in battle and throw a Capture Orb to catch it!"
+          "PROF. ROWAN: Walk north into Route 1's tall grass and weaken a wild monster.",
+          "Then select BAG in battle and throw a Capture Orb to catch it!"
         ]);
       }
     } else if (player.questStep === 3) {
@@ -634,7 +668,7 @@
       healParty();
       saveGame(true);
       openDialogue([
-        "PROF. ROWAN: Great catch! I healed your team and gave you 5 Orbs + 2 Potions.",
+        "PROF. ROWAN: Splendid catch! I healed your team and gave you 5 Orbs + 2 Potions.",
         "The north gate to Whispering Woods is open! Defeat Leader Terra at Stonecrest Gym!"
       ]);
     } else if (player.questStep === 4) {
@@ -650,13 +684,13 @@
       healParty();
       saveGame(true);
       openDialogue([
-        "PROF. ROWAN: Amazing! You won the BOULDER CREST BADGE!",
-        "Your party is healed and I added 3 Potions to your bag. Keep training!"
+        "PROF. ROWAN: Amazing! You earned the BOULDER CREST BADGE!",
+        "Your team is healed and I added 3 Potions to your bag. Keep training!"
       ]);
     } else {
       healParty();
       saveGame(true);
-      openDialogue("PROF. ROWAN: I healed your team! Check QUESTS in the Start Menu anytime.");
+      openDialogue("PROF. ROWAN: Your team is healed! Check QUESTS in the Start Menu anytime.");
     }
   }
 
@@ -678,8 +712,8 @@
   // =========================================================================
   let battle = null;
 
-  function startWildBattle(zone) {
-    const table = ENCOUNTER_TABLES[zone] || ENCOUNTER_TABLES.route1;
+  function startWildBattle(zoneObj) {
+    const table = zoneObj.encounters;
     const totalW = table.reduce((s, e) => s + e.weight, 0);
     let r = Math.random() * totalW;
     let chosen = table[0];
@@ -843,7 +877,7 @@
         battle.msg = "All monsters fainted! Returning to Oakhaven...";
         setTimeout(() => {
           healParty();
-          syncPlayerPixelPos(14, 39);
+          syncPlayerPos("oakhaven", 7, 7);
           player.dir = "up";
           battle = null;
           state = "WORLD";
@@ -908,10 +942,9 @@
   }
 
   // =========================================================================
-  // === CONTINUOUS SMOOTH WALK & RUN CONTROLLER ===
+  // === FIXED-CAMERA SMOOTH WALK & RUN CONTROLLER ===
   // =========================================================================
-  const heldDirs = []; // Stack of currently pressed directions
-
+  const heldDirs = [];
   function pushDir(dir) {
     const idx = heldDirs.indexOf(dir);
     if (idx !== -1) heldDirs.splice(idx, 1);
@@ -929,17 +962,31 @@
     const dy = dirName === "up" ? -1 : dirName === "down" ? 1 : 0;
     const nx = player.x + dx;
     const ny = player.y + dy;
-    const tile = MAP[ny]?.[nx];
+    const curZone = ZONES[player.zone];
 
-    // Auto-talk if bumping into Prof. Rowan
-    if (nx === ROWAN.x && ny === ROWAN.y) {
+    // Check zone transitions when walking past north/south edges
+    if (ny < 0 && curZone.northZone) {
+      zoneFadeAlpha = 1;
+      syncPlayerPos(curZone.northZone, player.x, ROOM_ROWS - 2);
+      return;
+    }
+    if (ny >= ROOM_ROWS && curZone.southZone) {
+      zoneFadeAlpha = 1;
+      syncPlayerPos(curZone.southZone, player.x, 1);
+      return;
+    }
+
+    // Auto-talk if walking into Prof. Rowan
+    if (player.zone === ROWAN.zone && nx === ROWAN.x && ny === ROWAN.y) {
       heldDirs.length = 0;
       talkToRowan();
       return;
     }
 
-    const hitTrainer = Object.values(TRAINERS).some(t => t.x === nx && t.y === ny);
-    if (tile === undefined || [1, 3, 4, 5, 6, 7].includes(tile) || hitTrainer) {
+    const hitTrainer = Object.values(TRAINERS).some(t => t.zone === player.zone && t.x === nx && t.y === ny);
+    const tile = curZone.grid[ny]?.[nx];
+    // Walkable tiles: 0 (Grass), 2 (Tall Grass), 7 (Door), 10 (Dirt Path)
+    if (tile === undefined || ![0, 2, 7, 10].includes(tile) || hitTrainer) {
       return;
     }
 
@@ -957,13 +1004,13 @@
   }
 
   function updateMovement() {
-    // Update dust particles
     for (let i = mover.dust.length - 1; i >= 0; i--) {
       mover.dust[i].life--;
       mover.dust[i].y -= 0.25;
       if (mover.dust[i].life <= 0) mover.dust.splice(i, 1);
     }
 
+    if (zoneFadeAlpha > 0) zoneFadeAlpha = Math.max(0, zoneFadeAlpha - 0.08);
     if (state !== "WORLD") return;
 
     if (!mover.moving && heldDirs.length > 0) {
@@ -971,17 +1018,17 @@
     }
 
     if (mover.moving) {
-      const speed = isRunning() ? 0.14 : 0.075; // Run is ~2x walk speed
+      const speed = isRunning() ? 0.14 : 0.075;
       mover.progress += speed;
       if (mover.progress >= 1) {
-        syncPlayerPixelPos(mover.toX, mover.toY);
-        const tile = MAP[player.y]?.[player.x];
-        if (tile === 2 && player.party.length > 0 && Math.random() < 0.18) {
+        syncPlayerPos(player.zone, mover.toX, mover.toY);
+        const curZone = ZONES[player.zone];
+        const tile = curZone.grid[player.y]?.[player.x];
+        if (tile === 2 && curZone.encounters && player.party.length > 0 && Math.random() < 0.18) {
           heldDirs.length = 0;
-          startWildBattle(player.y <= 21 ? "woods" : "route1");
+          startWildBattle(curZone);
           return;
         }
-        // Immediately chain next step if direction key is still held
         if (heldDirs.length > 0) {
           tryStartStep(heldDirs[heldDirs.length - 1]);
         }
@@ -1002,9 +1049,8 @@
 
     if (dirMap[key]) {
       const d = dirMap[key];
-      if (state === "WORLD") {
-        pushDir(d);
-      } else if (state === "TITLE" && (d === "up" || d === "down")) {
+      if (state === "WORLD") pushDir(d);
+      else if (state === "TITLE" && (d === "up" || d === "down")) {
         titleCursor = (titleCursor + 1) % 2; beep(520, 0.04);
       } else if (state === "MENU" && (d === "up" || d === "down")) {
         menuCursor = d === "up" ? (menuCursor + 3) % 4 : (menuCursor + 1) % 4;
@@ -1160,25 +1206,153 @@
   });
 
   // =========================================================================
-  // === PIXEL ART RENDERING ENGINE (240x180 INTERNAL RESOLUTION) ===
+  // === DETAILED GBC PIXEL ART SPRITE & TILE RENDERER ===
   // =========================================================================
-  function drawPixelMonster(cx, cy, speciesId, size = 28) {
-    const s = SPECIES[speciesId];
-    const x = Math.floor(cx - size / 2);
-    const y = Math.floor(cy - size / 2);
-    ctx.fillStyle = "#182616";
-    ctx.fillRect(x - 1, y - 1, size + 2, size + 2);
-    ctx.fillStyle = s.color;
-    ctx.fillRect(x, y, size, size);
-    ctx.fillStyle = s.accent;
-    ctx.fillRect(x + 4, y + Math.floor(size * 0.55), size - 8, Math.floor(size * 0.35));
-    // Pixel eyes
-    ctx.fillStyle = "#111";
-    ctx.fillRect(x + 4, y + 6, 3, 4);
-    ctx.fillRect(x + size - 7, y + 6, 3, 4);
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(x + 4, y + 6, 1, 1);
-    ctx.fillRect(x + size - 7, y + 6, 1, 1);
+  function drawMonsterSprite(cx, cy, speciesId, scale = 1) {
+    const bob = Math.floor(Math.sin(tick * 0.1) * 1.5);
+    const x = Math.floor(cx - 14 * scale);
+    const y = Math.floor(cy - 14 * scale + bob);
+    const p = (dx, dy, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(Math.floor(x + dx * scale), Math.floor(y + dy * scale), Math.ceil(w * scale), Math.ceil(h * scale));
+    };
+
+    if (speciesId === "Emberkit") {
+      // Classic fire-lizard silhouette with flaming tail!
+      p(19, 14, 5, 7, "#181818"); p(20, 15, 3, 5, "#e05028"); // Tail
+      const flick = Math.floor(tick / 6) % 2;
+      p(21, 7 + flick, 5, 7, "#f04818"); p(22, 9 + flick, 3, 4, "#f8d830"); // Animated flame!
+      p(7, 4, 10, 9, "#181818"); p(8, 5, 8, 7, "#e05028"); // Head
+      p(6, 12, 13, 11, "#181818"); p(7, 13, 11, 9, "#e05028"); // Body
+      p(9, 14, 6, 7, "#f8d078"); // Cream belly
+      p(4, 13, 3, 5, "#e05028"); p(18, 13, 3, 5, "#e05028"); // Arms
+      p(7, 22, 4, 4, "#e05028"); p(14, 22, 4, 4, "#e05028"); // Feet
+      p(9, 7, 2, 3, "#181818"); p(9, 7, 1, 1, "#fff"); // Eye
+    } else if (speciesId === "Tidalfin") {
+      // Water-turtle / fin silhouette
+      p(7, 4, 10, 8, "#181818"); p(8, 5, 8, 6, "#48a8f0"); // Head
+      p(6, 11, 14, 11, "#181818"); p(7, 12, 12, 9, "#a85828"); // Shell
+      p(7, 13, 6, 8, "#f0d890"); // Front belly
+      p(18, 13, 6, 7, "#48a8f0"); // Curled wave tail
+      p(4, 13, 3, 4, "#48a8f0"); p(7, 21, 4, 4, "#48a8f0"); p(14, 21, 4, 4, "#48a8f0");
+      p(9, 7, 2, 3, "#181818"); p(9, 7, 1, 1, "#fff");
+    } else if (speciesId === "Mossling") {
+      // Seed-frog / grass creature silhouette
+      p(9, 4, 10, 7, "#181818"); p(10, 5, 8, 5, "#287838"); // Back bulb
+      p(12, 3, 4, 2, "#68c848"); // Bulb tip
+      p(6, 10, 16, 11, "#181818"); p(7, 11, 14, 9, "#58c888"); // Body
+      p(9, 13, 2, 3, "#181818"); p(16, 13, 2, 3, "#181818"); // Eyes
+      p(10, 12, 2, 1, "#d83828"); p(16, 12, 2, 1, "#d83828");
+      p(6, 20, 4, 4, "#48a868"); p(17, 20, 4, 4, "#48a868"); // Feet
+    } else if (speciesId === "Pipmouse") {
+      p(18, 9, 6, 9, "#9868b8"); // Curled tail
+      p(7, 7, 12, 14, "#181818"); p(8, 8, 10, 12, "#9868b8");
+      p(6, 5, 4, 4, "#9868b8"); p(15, 5, 4, 4, "#9868b8"); // Ears
+      p(9, 14, 7, 6, "#f8f0f8"); // Belly
+      p(9, 10, 2, 2, "#d82828"); p(14, 10, 2, 2, "#d82828");
+    } else if (speciesId === "Zappup") {
+      p(6, 2, 3, 7, "#f0c828"); p(17, 2, 3, 7, "#f0c828"); // Pointed ears
+      p(6, 2, 3, 2, "#181818"); p(17, 2, 3, 2, "#181818");
+      p(7, 8, 12, 14, "#181818"); p(8, 9, 10, 12, "#f8d030");
+      p(8, 13, 2, 2, "#e03828"); p(16, 13, 2, 2, "#e03828"); // Electric cheeks
+      p(9, 11, 2, 2, "#181818"); p(15, 11, 2, 2, "#181818");
+      p(19, 12, 5, 3, "#f8d030"); p(21, 9, 4, 4, "#f8d030"); // Bolt tail
+    } else if (speciesId === "Leafbug") {
+      p(11, 3, 4, 4, "#f0c848"); // Horn
+      p(7, 7, 12, 15, "#181818"); p(8, 8, 10, 13, "#78b830");
+      p(9, 13, 8, 7, "#d8e898");
+      p(9, 10, 2, 2, "#181818"); p(15, 10, 2, 2, "#181818");
+    } else {
+      // Cragmite / Titanodon Rock Golem
+      const col = SPECIES[speciesId].color;
+      const acc = SPECIES[speciesId].accent;
+      p(5, 7, 18, 15, "#181818"); p(6, 8, 16, 13, col);
+      p(8, 5, 12, 4, acc); // Rocky crest
+      p(3, 11, 4, 8, col); p(21, 11, 4, 8, col); // Boulder arms
+      p(9, 11, 3, 2, "#f83828"); p(15, 11, 3, 2, "#f83828");
+    }
+  }
+
+  // Classic Red Version Title Screen Trainer + Emberkit Scene
+  function drawTitleTrainerAndPartner(cx, cy) {
+    // Ground shadow
+    ctx.fillStyle = "#c8c8c0";
+    ctx.fillRect(cx - 46, cy + 28, 96, 4);
+
+    // Emberkit on left
+    drawMonsterSprite(cx - 26, cy + 12, "Emberkit", 1.2);
+
+    // Classic Red Trainer on right holding Capture Orb
+    const tx = cx + 10, ty = cy - 12;
+    const r = (dx, dy, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(tx + dx, ty + dy, w, h); };
+    // Red & White Cap
+    r(6, 0, 14, 4, "#b82828"); r(4, 4, 17, 2, "#f8f8f0");
+    // Hair & Face
+    r(6, 6, 13, 8, "#f0c8a8"); r(5, 6, 2, 5, "#181818"); r(18, 6, 2, 4, "#181818");
+    r(8, 8, 2, 2, "#181818"); r(13, 8, 2, 2, "#181818");
+    // Red Jacket & Black Shirt
+    r(5, 14, 15, 12, "#b82828"); r(10, 14, 5, 12, "#282828");
+    // Extended arm holding Capture Orb
+    r(-2, 15, 7, 4, "#f0c8a8");
+    r(-7, 12, 6, 6, "#181818");
+    r(-6, 13, 4, 2, "#d82828"); // Orb top
+    r(-6, 15, 4, 2, "#f8f8f8"); // Orb bottom
+    // Pants & Shoes
+    r(6, 26, 5, 10, "#782838"); r(14, 26, 5, 10, "#782838");
+    r(5, 36, 6, 3, "#181818"); r(14, 36, 6, 3, "#181818");
+  }
+
+  function drawTitleScreen() {
+    // Crisp White/Cream Background just like Pokémon Red Version!
+    ctx.fillStyle = "#f8f8f2";
+    ctx.fillRect(0, 0, W, H);
+
+    // Retro Drop Shadow Title
+    ctx.font = "900 24px monospace";
+    ctx.fillStyle = "#98a0a8";
+    ctx.fillText("MONSTERS", 58, 42);
+    // Teal Outline + Gold Fill
+    ctx.strokeStyle = "#286878";
+    ctx.lineWidth = 4;
+    ctx.strokeText("MONSTERS", 55, 39);
+    ctx.fillStyle = "#d89830";
+    ctx.fillText("MONSTERS", 55, 39);
+
+    // Burgundy "Red Version" Subtitle
+    ctx.fillStyle = "#781828";
+    ctx.font = "bold 11px monospace";
+    ctx.fillText("Red Version", 82, 58);
+
+    // Classic Trainer + Partner Illustration
+    drawTitleTrainerAndPartner(120, 88);
+
+    // Clean GBC Menu Box at bottom
+    const save = getSaveSummary();
+    ctx.fillStyle = "#f8f8f2";
+    ctx.fillRect(34, 132, 172, 46);
+    ctx.strokeStyle = "#181818";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(34, 132, 172, 46);
+
+    ctx.fillStyle = "#181818";
+    ctx.font = "bold 8px monospace";
+    if (save && save.player) {
+      const lead = save.player.party[0];
+      ctx.fillText(`${titleCursor === 0 ? "▶ " : "  "}CONTINUE (${lead ? lead.species + " Lv." + lead.level : "Saved"})`, 42, 146);
+      ctx.font = "7px monospace";
+      ctx.fillText(`  Badges: ${save.player.badges.length} | Saved ${save.savedAt}`, 42, 157);
+      ctx.font = "bold 8px monospace";
+      ctx.fillText(`${titleCursor === 1 ? "▶ " : "  "}NEW GAME`, 42, 171);
+    } else {
+      titleCursor = 1;
+      ctx.fillText("▶ NEW GAME", 86, 152);
+      ctx.font = "7px monospace";
+      ctx.fillText("Press [A / Z] or [START]", 66, 166);
+    }
+
+    ctx.fillStyle = "#181818";
+    ctx.font = "bold 7px monospace";
+    ctx.fillText("OAKHAVEN QUEST EDITION", 68, 188);
   }
 
   function drawPixelCharacter(px, py, coatColor, hatColor, dir, isMoving, stepFrame, hasExclamation) {
@@ -1186,11 +1360,9 @@
     const y = Math.floor(py);
     const bob = isMoving ? (mover.progress < 0.5 ? -1 : 0) : 0;
 
-    // Ground shadow
-    ctx.fillStyle = "rgba(24, 38, 22, 0.35)";
+    ctx.fillStyle = "rgba(24, 38, 22, 0.3)";
     ctx.fillRect(x + 3, y + 13, 10, 3);
 
-    // Animated pixel legs
     ctx.fillStyle = "#1e293b";
     if (isMoving) {
       if (stepFrame === 0) {
@@ -1205,24 +1377,20 @@
       ctx.fillRect(x + 9, y + 12, 3, 3);
     }
 
-    // Torso / Coat
-    ctx.fillStyle = "#182616";
+    ctx.fillStyle = "#181818";
     ctx.fillRect(x + 3, y + 6 + bob, 10, 7);
     ctx.fillStyle = coatColor;
     ctx.fillRect(x + 4, y + 7 + bob, 8, 5);
 
-    // Head
-    ctx.fillStyle = "#182616";
+    ctx.fillStyle = "#181818";
     ctx.fillRect(x + 3, y + 1 + bob, 10, 6);
     ctx.fillStyle = "#fde68a";
     ctx.fillRect(x + 4, y + 2 + bob, 8, 4);
 
-    // Hat
     ctx.fillStyle = hatColor;
     ctx.fillRect(x + 3, y + bob, 10, 3);
 
-    // Eyes based on facing direction
-    ctx.fillStyle = "#111";
+    ctx.fillStyle = "#181818";
     if (dir === "down") {
       ctx.fillRect(x + 5, y + 4 + bob, 1, 2);
       ctx.fillRect(x + 10, y + 4 + bob, 1, 2);
@@ -1232,117 +1400,159 @@
       ctx.fillRect(x + 11, y + 4 + bob, 1, 2);
     }
 
-    // Quest Exclamation bubble
     if (hasExclamation) {
-      ctx.fillStyle = "#182616";
+      ctx.fillStyle = "#181818";
       ctx.fillRect(x + 5, y - 9, 6, 8);
       ctx.fillStyle = "#facc15";
       ctx.fillRect(x + 6, y - 8, 4, 6);
-      ctx.fillStyle = "#182616";
+      ctx.fillStyle = "#181818";
       ctx.fillRect(x + 7, y - 7, 2, 3);
       ctx.fillRect(x + 7, y - 3, 2, 1);
     }
   }
 
   function drawWorld() {
-    const camX = Math.floor(Math.max(0, Math.min(MAP_W * TILE - W, mover.px + TILE / 2 - W / 2)));
-    const camY = Math.floor(Math.max(0, Math.min(MAP_H * TILE - H, mover.py + TILE / 2 - H / 2)));
+    const curZone = ZONES[player.zone];
+    const grid = curZone.grid;
 
-    const startCol = Math.floor(camX / TILE);
-    const endCol = Math.min(MAP_W - 1, Math.ceil((camX + W) / TILE));
-    const startRow = Math.floor(camY / TILE);
-    const endRow = Math.min(MAP_H - 1, Math.ceil((camY + H) / TILE));
+    for (let r = 0; r < ROOM_ROWS; r++) {
+      for (let c = 0; c < ROOM_COLS; c++) {
+        const sx = c * TILE;
+        const sy = r * TILE;
+        const t = grid[r][c];
 
-    for (let r = startRow; r <= endRow; r++) {
-      for (let c = startCol; c <= endCol; c++) {
-        const sx = c * TILE - camX;
-        const sy = r * TILE - camY;
-        const t = MAP[r][c];
-
-        // Crisp pixelated grass checkerboard ground
-        const alt = (r + c) % 2 === 0;
-        ctx.fillStyle = r <= 21 && r > 11 ? (alt ? "#c2d8a4" : "#b8cf99") : (alt ? "#d9ecc0" : "#cfe4b4");
+        // Base grass texture with subtle pixel flowers
+        ctx.fillStyle = player.zone === "woods" ? "#a8d088" : "#c8e898";
         ctx.fillRect(sx, sy, TILE, TILE);
+        ctx.fillStyle = player.zone === "woods" ? "#94be74" : "#b4d884";
+        ctx.fillRect(sx + 2, sy + 3, 2, 2);
+        ctx.fillRect(sx + 10, sy + 11, 2, 2);
+
+        if (t === 10 || t === 7) {
+          // Warm sandy dirt path
+          ctx.fillStyle = "#e8d8a8";
+          ctx.fillRect(sx, sy, TILE, TILE);
+          ctx.fillStyle = "#d8c490";
+          ctx.fillRect(sx + 3, sy + 4, 2, 2);
+          ctx.fillRect(sx + 11, sy + 12, 2, 2);
+        }
 
         if (t === 1) {
-          // Pixel Tree
-          ctx.fillStyle = "#2d4f32";
-          ctx.fillRect(sx + 2, sy + 2, 12, 12);
-          ctx.fillStyle = "#487542";
-          ctx.fillRect(sx + 3, sy + 2, 10, 8);
-          ctx.fillStyle = "#6c4829";
+          // Layered GBC Tree
+          ctx.fillStyle = "#204828";
+          ctx.fillRect(sx + 2, sy + 1, 12, 12);
+          ctx.fillStyle = "#387838";
+          ctx.fillRect(sx + 3, sy + 2, 10, 9);
+          ctx.fillStyle = "#58a848";
+          ctx.fillRect(sx + 4, sy + 3, 8, 5);
+          ctx.fillStyle = "#784828";
           ctx.fillRect(sx + 6, sy + 12, 4, 4);
         } else if (t === 2) {
-          // Pixel Tall Grass Blades
-          ctx.fillStyle = "#76b041";
+          // Tall Grass
+          ctx.fillStyle = "#78b840";
           ctx.fillRect(sx + 1, sy + 1, 14, 14);
-          ctx.fillStyle = "#356821";
-          ctx.fillRect(sx + 3, sy + 4, 2, 8);
-          ctx.fillRect(sx + 7, sy + 2, 2, 10);
-          ctx.fillRect(sx + 11, sy + 5, 2, 7);
+          ctx.fillStyle = "#285818";
+          ctx.fillRect(sx + 3, sy + 4, 2, 9);
+          ctx.fillRect(sx + 7, sy + 2, 2, 11);
+          ctx.fillRect(sx + 11, sy + 5, 2, 8);
         } else if (t === 3) {
-          // Pixel Water
-          ctx.fillStyle = "#3b82f6";
+          // Animated Shimmering Water
+          ctx.fillStyle = "#3890e8";
           ctx.fillRect(sx, sy, TILE, TILE);
-          ctx.fillStyle = "#93c5fd";
-          ctx.fillRect(sx + 3, sy + 5, 6, 2);
+          const wave = Math.floor(tick / 18) % 2;
+          ctx.fillStyle = "#a8d8f8";
+          ctx.fillRect(sx + 3 + wave * 2, sy + 5, 6, 2);
+          ctx.fillRect(sx + 6 - wave * 2, sy + 11, 5, 2);
         } else if (t === 4) {
-          // Healing Fountain
+          // Crystal Healing Fountain
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillRect(sx + 1, sy + 1, 14, 14);
           ctx.fillStyle = "#0ea5e9";
-          ctx.fillRect(sx + 2, sy + 2, 12, 12);
-          ctx.fillStyle = "#f8fafc";
-          ctx.fillRect(sx + 6, sy + 4, 4, 8);
-          ctx.fillRect(sx + 4, sy + 6, 8, 4);
+          ctx.fillRect(sx + 3, sy + 3, 10, 10);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(sx + 7, sy + 4, 2, 8);
+          ctx.fillRect(sx + 4, sy + 7, 8, 2);
         } else if (t === 5) {
-          // Building Brick Wall
-          ctx.fillStyle = r < 10 ? "#78350f" : "#b91c1c";
+          // Pitched Building Roof
+          ctx.fillStyle = player.zone === "stonecrest" ? "#784828" : "#c83828";
           ctx.fillRect(sx, sy, TILE, TILE);
-          ctx.fillStyle = "#1e293b";
+          ctx.fillStyle = player.zone === "stonecrest" ? "#986038" : "#e85848";
+          ctx.fillRect(sx, sy + 2, TILE, 4);
+          ctx.fillStyle = "#181818";
           ctx.fillRect(sx, sy + 15, TILE, 1);
-          ctx.fillRect(sx + 15, sy, 1, TILE);
         } else if (t === 6) {
-          // Wooden Sign
-          ctx.fillStyle = "#78350f";
-          ctx.fillRect(sx + 3, sy + 3, 10, 7);
-          ctx.fillRect(sx + 7, sy + 10, 2, 5);
+          // Building Wall with Windows
+          ctx.fillStyle = "#f0ece0";
+          ctx.fillRect(sx, sy, TILE, TILE);
+          ctx.fillStyle = "#3888d8";
+          ctx.fillRect(sx + 4, sy + 4, 8, 6);
+          ctx.strokeStyle = "#181818";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sx + 4, sy + 4, 8, 6);
+          ctx.fillStyle = "#181818";
+          ctx.fillRect(sx, sy + 15, TILE, 1);
         } else if (t === 7) {
-          // Gate Barrier
+          // Building Door
+          ctx.fillStyle = "#683818";
+          ctx.fillRect(sx + 3, sy + 2, 10, 14);
+          ctx.fillStyle = "#facc15";
+          ctx.fillRect(sx + 10, sy + 9, 2, 2);
+        } else if (t === 8) {
+          // Wooden Sign
+          ctx.fillStyle = "#181818";
+          ctx.fillRect(sx + 2, sy + 2, 12, 9);
+          ctx.fillStyle = "#b87838";
+          ctx.fillRect(sx + 3, sy + 3, 10, 7);
+          ctx.fillRect(sx + 7, sy + 11, 2, 4);
+        } else if (t === 9) {
+          // Checkpoint Barrier
           ctx.fillStyle = "#dc2626";
           ctx.fillRect(sx + 1, sy + 5, 14, 5);
           ctx.fillStyle = "#facc15";
           ctx.fillRect(sx + 3, sy + 6, 3, 3);
           ctx.fillRect(sx + 10, sy + 6, 3, 3);
+        } else if (t === 11) {
+          // Wooden Fence
+          ctx.fillStyle = "#e8d8c0";
+          ctx.fillRect(sx + 2, sy + 4, 3, 10);
+          ctx.fillRect(sx + 11, sy + 4, 3, 10);
+          ctx.fillRect(sx, sy + 6, TILE, 2);
+          ctx.fillRect(sx, sy + 10, TILE, 2);
         }
       }
     }
 
-    // Draw Sprint Dust Particles
+    // Sprint dust
     for (const d of mover.dust) {
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(Math.floor(d.x - camX), Math.floor(d.y - camY), 2, 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(Math.floor(d.x), Math.floor(d.y), 2, 2);
     }
 
-    // Draw NPCs
-    drawPixelCharacter(ROWAN.x * TILE - camX, ROWAN.y * TILE - camY, "#f8fafc", "#475569", "down", false, 0, player.questStep === 1 || player.questStep === 3 || player.questStep === 5);
+    // NPCs in current room
+    if (player.zone === ROWAN.zone) {
+      drawPixelCharacter(ROWAN.x * TILE, ROWAN.y * TILE, "#f8fafc", "#475569", "down", false, 0, player.questStep === 1 || player.questStep === 3 || player.questStep === 5);
+    }
     for (const tr of Object.values(TRAINERS)) {
-      drawPixelCharacter(tr.x * TILE - camX, tr.y * TILE - camY, tr.color, tr.hat, "down", false, 0, !player.defeatedTrainers[tr.id]);
+      if (tr.zone === player.zone) {
+        drawPixelCharacter(tr.x * TILE, tr.y * TILE, tr.color, tr.hat, "down", false, 0, !player.defeatedTrainers[tr.id]);
+      }
     }
 
-    // Draw Player (smooth pixel coordinates)
-    drawPixelCharacter(mover.px - camX, mover.py - camY, "#dc2626", "#1d4ed8", player.dir, mover.moving, mover.stepFrame, false);
+    // Player
+    drawPixelCharacter(mover.px, mover.py, "#dc2626", "#1d4ed8", player.dir, mover.moving, mover.stepFrame, false);
 
-    // Compact Top HUD
-    ctx.fillStyle = "rgba(24, 38, 22, 0.88)";
-    ctx.fillRect(4, 4, 142, 13);
-    ctx.fillStyle = "#e4f0d8";
+    // Top Zone & Quest Bar
+    ctx.fillStyle = "rgba(24, 24, 24, 0.85)";
+    ctx.fillRect(4, 4, 144, 13);
+    ctx.fillStyle = "#f8f8f0";
     ctx.font = "bold 7px monospace";
-    ctx.fillText(`${getZoneName(player.y)} | Q${Math.min(5, player.questStep)}/5`, 8, 13);
+    ctx.fillText(`${curZone.name} | Q${Math.min(5, player.questStep)}/5`, 8, 13);
 
     if (isRunning()) {
-      ctx.fillStyle = "#b83232";
-      ctx.fillRect(150, 4, 26, 13);
+      ctx.fillStyle = "#b82828";
+      ctx.fillRect(152, 4, 26, 13);
       ctx.fillStyle = "#fff";
-      ctx.fillText("RUN", 155, 13);
+      ctx.fillText("RUN", 157, 13);
     }
 
     if (autoSaveBannerTimer > 0) {
@@ -1351,6 +1561,11 @@
       ctx.fillRect(W - 58, 4, 54, 13);
       ctx.fillStyle = "#fff";
       ctx.fillText(saveFlashText, W - 54, 13);
+    }
+
+    if (zoneFadeAlpha > 0) {
+      ctx.fillStyle = `rgba(24, 24, 24, ${zoneFadeAlpha})`;
+      ctx.fillRect(0, 0, W, H);
     }
   }
 
@@ -1371,133 +1586,93 @@
     ctx.fillText(line, x, cy);
   }
 
-  function drawDialogueBox(lines, idx) {
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(6, H - 52, W - 12, 46);
-    ctx.strokeStyle = "#182616";
+  function drawGBCBox(x, y, w, h) {
+    ctx.fillStyle = "#f8f8f2";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "#181818";
     ctx.lineWidth = 2;
-    ctx.strokeRect(6, H - 52, W - 12, 46);
-
-    ctx.fillStyle = "#182616";
-    ctx.font = "bold 7px monospace";
-    wrapText(lines[idx] || "", 12, H - 40, W - 24, 10);
-    ctx.fillText("[A/Z] ▼", W - 44, H - 10);
+    ctx.strokeRect(x, y, w, h);
+    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
   }
 
-  function drawTitleScreen() {
-    ctx.fillStyle = "#182616";
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#9bbc7c";
-    ctx.fillRect(8, 8, W - 16, H - 16);
-
-    ctx.fillStyle = "#182616";
-    ctx.font = "bold 13px monospace";
-    ctx.fillText("POCKET MONSTERS", 56, 36);
-    ctx.font = "bold 8px monospace";
-    ctx.fillText("OAKHAVEN QUEST EDITION", 64, 50);
-
-    drawPixelMonster(72, 82, "Emberkit", 22);
-    drawPixelMonster(120, 82, "Tidalfin", 22);
-    drawPixelMonster(168, 82, "Mossling", 22);
-
-    const save = getSaveSummary();
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(36, 106, 168, 56);
-    ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(36, 106, 168, 56);
-
-    ctx.fillStyle = "#182616";
-    ctx.font = "bold 8px monospace";
-    if (save && save.player) {
-      const lead = save.player.party[0];
-      ctx.fillText(`${titleCursor === 0 ? "▶ " : "  "}CONTINUE (${lead ? lead.species + " Lv." + lead.level : "Saved"})`, 44, 122);
-      ctx.font = "7px monospace";
-      ctx.fillText(`  Badges: ${save.player.badges.length} | ${save.savedAt}`, 44, 134);
-      ctx.font = "bold 8px monospace";
-      ctx.fillText(`${titleCursor === 1 ? "▶ " : "  "}NEW GAME`, 44, 150);
-    } else {
-      titleCursor = 1;
-      ctx.fillText("▶ NEW GAME", 82, 130);
-      ctx.font = "7px monospace";
-      ctx.fillText("Press [A / Z] to Start", 68, 146);
-    }
+  function drawDialogueBox(lines, idx) {
+    drawGBCBox(6, H - 54, W - 12, 48);
+    ctx.fillStyle = "#181818";
+    ctx.font = "bold 7px monospace";
+    wrapText(lines[idx] || "", 13, H - 41, W - 26, 10);
+    ctx.fillText("[A/Z] ▼", W - 46, H - 11);
   }
 
   function drawStarterSelect() {
     if (starterLockFrames > 0) starterLockFrames--;
-    ctx.fillStyle = "#e4f0d8";
+    ctx.fillStyle = "#f8f8f2";
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#182616";
+    ctx.fillStyle = "#781828";
     ctx.font = "bold 9px monospace";
     ctx.fillText("CHOOSE YOUR STARTER PARTNER", 42, 22);
 
     const starters = ["Emberkit", "Tidalfin", "Mossling"];
     starters.forEach((st, i) => {
       const bx = 14 + i * 74;
-      ctx.fillStyle = starterCursor === i ? "#fef08a" : "#f8fafc";
-      ctx.fillRect(bx, 36, 64, 102);
-      ctx.strokeStyle = starterCursor === i ? "#dc2626" : "#182616";
+      ctx.fillStyle = starterCursor === i ? "#fef08a" : "#f8f8f2";
+      ctx.fillRect(bx, 38, 64, 108);
+      ctx.strokeStyle = starterCursor === i ? "#b82828" : "#181818";
       ctx.lineWidth = starterCursor === i ? 2 : 1;
-      ctx.strokeRect(bx, 36, 64, 102);
+      ctx.strokeRect(bx, 38, 64, 108);
 
-      drawPixelMonster(bx + 32, 68, st, 26);
-      ctx.fillStyle = "#182616";
+      drawMonsterSprite(bx + 32, 74, st, 1.1);
+      ctx.fillStyle = "#181818";
       ctx.font = "bold 8px monospace";
-      ctx.fillText(st, bx + 10, 98);
+      ctx.fillText(st, bx + 10, 108);
       ctx.font = "7px monospace";
-      ctx.fillText(SPECIES[st].type, bx + 16, 112);
-      ctx.fillText("Lv.5", bx + 20, 124);
+      ctx.fillText(SPECIES[st].type, bx + 16, 122);
+      ctx.fillText("Lv.5", bx + 20, 134);
     });
 
-    ctx.fillStyle = "#182616";
+    ctx.fillStyle = "#181818";
     ctx.font = "bold 7px monospace";
-    ctx.fillText("◀ ▶ Select   |   [A / Z] Confirm", 44, 160);
+    ctx.fillText("◀ ▶ Select   |   [A / Z] Confirm", 44, 168);
   }
 
   function drawBattle() {
-    ctx.fillStyle = "#e4f0d8";
+    ctx.fillStyle = "#f8f8f2";
     ctx.fillRect(0, 0, W, H);
 
     const pMon = getActivePlayerMon();
     const eMon = getActiveEnemyMon();
 
-    ctx.fillStyle = "#9bbc7c";
-    ctx.fillRect(142, 64, 72, 12);
-    ctx.fillRect(26, 112, 76, 12);
+    ctx.fillStyle = "#c8e898";
+    ctx.fillRect(142, 68, 72, 12);
+    ctx.fillRect(26, 120, 76, 12);
 
     if (battle.animFlash > 0) battle.animFlash--;
-    if (battle.animFlash % 2 === 0) drawPixelMonster(178, 52, eMon.species, 28);
-    drawPixelMonster(64, 98, pMon.species, 32);
+    if (battle.animFlash % 2 === 0) drawMonsterSprite(178, 52, eMon.species, 1.2);
+    drawMonsterSprite(64, 104, pMon.species, 1.35);
 
     drawHpPlate(8, 8, `${eMon.species} Lv.${eMon.level}`, eMon.hp, eMon.maxHp, eMon.type);
-    drawHpPlate(122, 86, `${pMon.species} Lv.${pMon.level}`, pMon.hp, pMon.maxHp, `${pMon.hp}/${pMon.maxHp} HP`);
+    drawHpPlate(122, 92, `${pMon.species} Lv.${pMon.level}`, pMon.hp, pMon.maxHp, `${pMon.hp}/${pMon.maxHp} HP`);
 
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(5, 124, W - 10, 51);
-    ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(5, 124, W - 10, 51);
+    drawGBCBox(5, 134, W - 10, 53);
 
-    ctx.fillStyle = "#182616";
+    ctx.fillStyle = "#181818";
     if (battle.phase === "BUSY") {
       ctx.font = "bold 7px monospace";
-      wrapText(battle.msg, 12, 138, W - 24, 10);
+      wrapText(battle.msg, 13, 148, W - 26, 10);
     } else if (battle.phase === "MAIN") {
       ctx.font = "bold 7px monospace";
-      wrapText(battle.msg, 10, 136, 124, 9);
+      wrapText(battle.msg, 12, 147, 124, 9);
       const opts = ["FIGHT", "BAG", "PARTY", "RUN"];
       opts.forEach((op, i) => {
         ctx.font = "bold 8px monospace";
-        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${op}`, 146, 136 + i * 10);
+        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${op}`, 148, 147 + i * 10);
       });
     } else if (battle.phase === "FIGHT") {
       pMon.moves.forEach((mKey, i) => {
         const mv = MOVES[mKey];
         ctx.font = "bold 7px monospace";
-        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${mv.name} (${mv.type})`, 12, 136 + i * 11);
+        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${mv.name} (${mv.type})`, 13, 147 + i * 11);
       });
-      ctx.fillText("[B/X] Back", 184, 169);
+      ctx.fillText("[B/X] Back", 184, 180);
     } else if (battle.phase === "BAG") {
       const items = [
         `Capture Orb x${player.bag.orbs}`,
@@ -1505,107 +1680,90 @@
       ];
       items.forEach((it, i) => {
         ctx.font = "bold 7px monospace";
-        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${it}`, 12, 140 + i * 13);
+        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${it}`, 13, 150 + i * 13);
       });
-      ctx.fillText("[B/X] Back", 184, 169);
+      ctx.fillText("[B/X] Back", 184, 180);
     } else if (battle.phase === "SWITCH") {
       player.party.forEach((m, i) => {
         ctx.font = "bold 7px monospace";
-        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${m.species} Lv.${m.level} (${m.hp}/${m.maxHp})`, 12, 135 + i * 9);
+        ctx.fillText(`${battle.cursor === i ? "▶" : " "}${m.species} Lv.${m.level} (${m.hp}/${m.maxHp})`, 13, 146 + i * 9);
       });
-      ctx.fillText("[B/X] Back", 184, 169);
+      ctx.fillText("[B/X] Back", 184, 180);
     }
   }
 
   function drawHpPlate(x, y, title, hp, maxHp, subText) {
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(x, y, 108, 30);
-    ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, 108, 30);
-
-    ctx.fillStyle = "#182616";
+    drawGBCBox(x, y, 108, 32);
+    ctx.fillStyle = "#181818";
     ctx.font = "bold 7px monospace";
-    ctx.fillText(title, x + 5, y + 10);
+    ctx.fillText(title, x + 6, y + 11);
 
     const ratio = Math.max(0, hp / maxHp);
     ctx.fillStyle = "#cbd5e1";
-    ctx.fillRect(x + 5, y + 14, 98, 5);
+    ctx.fillRect(x + 6, y + 15, 96, 5);
     ctx.fillStyle = ratio > 0.5 ? "#22c55e" : ratio > 0.2 ? "#eab308" : "#ef4444";
-    ctx.fillRect(x + 5, y + 14, Math.floor(98 * ratio), 5);
+    ctx.fillRect(x + 6, y + 15, Math.floor(96 * ratio), 5);
 
     ctx.fillStyle = "#475569";
     ctx.font = "6px monospace";
-    ctx.fillText(subText, x + 5, y + 26);
+    ctx.fillText(subText, x + 6, y + 27);
   }
 
   function drawStartMenu() {
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(130, 8, 104, 92);
-    ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(130, 8, 104, 92);
-
+    drawGBCBox(128, 8, 106, 94);
     const items = [
       "QUESTS & PARTY",
       `POTION (${player.bag.potions})`,
       "SAVE GAME",
       "EXIT MENU"
     ];
-    ctx.fillStyle = "#182616";
+    ctx.fillStyle = "#181818";
     ctx.font = "bold 7px monospace";
     items.forEach((it, i) => {
-      ctx.fillText(`${menuCursor === i ? "▶" : " "}${it}`, 136, 24 + i * 17);
+      ctx.fillText(`${menuCursor === i ? "▶" : " "}${it}`, 136, 25 + i * 17);
     });
     ctx.font = "6px monospace";
-    ctx.fillText(`Orbs: ${player.bag.orbs} | Wins: ${player.wins}`, 138, 93);
+    ctx.fillText(`Orbs: ${player.bag.orbs} | Wins: ${player.wins}`, 138, 94);
   }
 
   function drawQuestScreen() {
-    ctx.fillStyle = "#e4f0d8";
+    ctx.fillStyle = "#f8f8f2";
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#182616";
+    ctx.fillStyle = "#781828";
     ctx.font = "bold 9px monospace";
     ctx.fillText("QUEST LOG & PARTY", 68, 16);
 
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(10, 22, W - 20, 48);
-    ctx.strokeStyle = "#182616";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(10, 22, W - 20, 48);
-    ctx.fillStyle = "#182616";
+    drawGBCBox(10, 22, W - 20, 50);
+    ctx.fillStyle = "#181818";
     ctx.font = "bold 7px monospace";
-    ctx.fillText(`OBJECTIVE (STEP ${Math.min(5, player.questStep)}/5):`, 16, 33);
-    wrapText(QUEST_OBJECTIVES[player.questStep] || QUEST_OBJECTIVES[6], 16, 44, W - 32, 9);
+    ctx.fillText(`OBJECTIVE (STEP ${Math.min(5, player.questStep)}/5):`, 17, 34);
+    wrapText(QUEST_OBJECTIVES[player.questStep] || QUEST_OBJECTIVES[6], 17, 45, W - 34, 9);
 
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(10, 75, W - 20, 32);
-    ctx.strokeRect(10, 75, W - 20, 32);
-    ctx.fillStyle = "#182616";
+    drawGBCBox(10, 77, W - 20, 34);
+    ctx.fillStyle = "#181818";
     const hasBadge = player.badges.includes("Boulder Crest");
-    ctx.fillText(`BADGE: ${hasBadge ? "★ BOULDER CREST" : "None yet"}`, 16, 87);
-    ctx.fillText(`Captures: ${player.captures} | Wins: ${player.wins} | Orbs: ${player.bag.orbs}`, 16, 99);
+    ctx.fillText(`BADGE: ${hasBadge ? "★ BOULDER CREST" : "None yet"}`, 17, 90);
+    ctx.fillText(`Captures: ${player.captures} | Wins: ${player.wins} | Orbs: ${player.bag.orbs}`, 17, 102);
 
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(10, 112, W - 20, 50);
-    ctx.strokeRect(10, 112, W - 20, 50);
-    ctx.fillStyle = "#182616";
-    ctx.fillText("PARTY:", 16, 123);
+    drawGBCBox(10, 116, W - 20, 54);
+    ctx.fillStyle = "#181818";
+    ctx.fillText("PARTY:", 17, 128);
     if (player.party.length === 0) {
-      ctx.fillText("No monsters yet — talk to Prof. Rowan!", 16, 136);
+      ctx.fillText("No monsters yet — talk to Prof. Rowan!", 17, 141);
     } else {
       player.party.forEach((m, i) => {
-        ctx.fillText(`${i + 1}. ${m.species} Lv.${m.level} (${m.hp}/${m.maxHp} HP)`, 16, 134 + i * 9);
+        ctx.fillText(`${i + 1}. ${m.species} Lv.${m.level} (${m.hp}/${m.maxHp} HP)`, 17, 139 + i * 9);
       });
     }
 
-    ctx.fillText("[A/Z] or [B/X] Back", 76, 173);
+    ctx.fillText("[A/Z] or [B/X] Back", 76, 183);
   }
 
   // =========================================================================
   // === MAIN LOOP ===
   // =========================================================================
   function loop() {
+    tick++;
     updateMovement();
 
     if (state === "TITLE") drawTitleScreen();
